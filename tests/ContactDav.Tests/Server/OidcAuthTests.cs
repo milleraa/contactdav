@@ -89,6 +89,11 @@ public class OidcAuthTests : IDisposable
         var propfind = await davClient.SendAsync(
             new HttpRequestMessage(new HttpMethod("PROPFIND"), "/dav/") { Headers = { { "Depth", "0" } } });
         Assert.Equal(HttpStatusCode.MultiStatus, propfind.StatusCode);
+
+        // an OIDC session may delete even the last token — it can mint a new one itself
+        var list = await authed.GetFromJsonAsync<JsonElement[]>("/api/tokens");
+        var tokenId = Assert.Single(list!).GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.NoContent, (await authed.DeleteAsync($"/api/tokens/{tokenId}")).StatusCode);
     }
 
     [Fact]

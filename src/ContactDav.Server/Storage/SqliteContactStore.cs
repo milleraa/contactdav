@@ -26,7 +26,18 @@ public interface IContactStore
     /// <summary>Creates or replaces the contact under the given id. Returns the stored state.</summary>
     StoredContact Upsert(string id, string vcardText);
 
+    /// <summary>
+    /// Atomic lost-update protection: writes only if the stored ETag matches
+    /// the expected one (BEGIN IMMEDIATE: the read-compare-write is one critical
+    /// section, so concurrent writers with the same ETag cannot both succeed).
+    /// Returns null when the id is missing or the ETag is stale.
+    /// </summary>
+    StoredContact? CompareAndSwap(string id, string vcardText, string expectedEtag);
+
     bool Delete(string id);
+
+    /// <summary>Atomic conditional delete: removes the contact only when the stored ETag matches.</summary>
+    bool DeleteIfMatch(string id, string expectedEtag);
 
     /// <summary>Changes whenever any contact is created, updated or deleted.</summary>
     string GetCTag();
@@ -120,6 +131,45 @@ public sealed class SqliteContactStore(string databasePath) : IContactStore
         return ReadContact(reader);
     }
 
+    public StoredContact? CompareAndSwap(string id, string vcardText, string expectedEtag)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var etag = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(vcardText)));
+        using var connection = Open();
+        // deferred: false → BEGIN IMMEDIATE: holds the write lock across read-compare-write
+        using var transaction = connection.BeginTransaction(deferred: false);
+
+        string? currentEtag;
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "SELECT etag FROM contacts WHERE id = $id";
+            command.Parameters.AddWithValue("$id", id);
+            currentEtag = command.ExecuteScalar() as string;
+        }
+        if (currentEtag is null || currentEtag != expectedEtag)
+            return null; // disposing the transaction rolls back
+
+        using var update = connection.CreateCommand();
+        update.Transaction = transaction;
+        update.CommandText =
+            """
+            UPDATE contacts SET vcard = $vcard, etag = $etag, updated_at = $now
+            WHERE id = $id
+            RETURNING id, vcard, etag, created_at, updated_at
+            """;
+        update.Parameters.AddWithValue("$id", id);
+        update.Parameters.AddWithValue("$vcard", vcardText);
+        update.Parameters.AddWithValue("$etag", etag);
+        update.Parameters.AddWithValue("$now", now.ToString("o"));
+        using var reader = update.ExecuteReader();
+        reader.Read();
+        var updated = ReadContact(reader);
+        reader.Close();
+        transaction.Commit();
+        return updated;
+    }
+
     public bool Delete(string id)
     {
         using var connection = Open();
@@ -127,6 +177,30 @@ public sealed class SqliteContactStore(string databasePath) : IContactStore
         command.CommandText = "DELETE FROM contacts WHERE id = $id";
         command.Parameters.AddWithValue("$id", id);
         return command.ExecuteNonQuery() > 0;
+    }
+
+    public bool DeleteIfMatch(string id, string expectedEtag)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction(deferred: false);
+        string? currentEtag;
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "SELECT etag FROM contacts WHERE id = $id";
+            command.Parameters.AddWithValue("$id", id);
+            currentEtag = command.ExecuteScalar() as string;
+        }
+        if (currentEtag is null || currentEtag != expectedEtag)
+            return false;
+
+        using var command2 = connection.CreateCommand();
+        command2.Transaction = transaction;
+        command2.CommandText = "DELETE FROM contacts WHERE id = $id";
+        command2.Parameters.AddWithValue("$id", id);
+        command2.ExecuteNonQuery();
+        transaction.Commit();
+        return true;
     }
 
     public string GetCTag()

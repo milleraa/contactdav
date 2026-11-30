@@ -130,6 +130,68 @@ public class AddressbookTests : IDisposable
     }
 
     [Fact]
+    public async Task Put_ConcurrentSameEtag_ExactlyOneSucceeds()
+    {
+        var client = fixture.CreateClient();
+        var put1 = await PutAsync(client, "/dav/contacts/a.vcf", Card("uid-a", "Анна"));
+        var etag = put1.Headers.ETag!.ToString();
+
+        // two writers holding the same ETag — only one may win
+        var results = await Task.WhenAll(
+            client.SendAsync(new HttpRequestMessage(HttpMethod.Put, "/dav/contacts/a.vcf")
+            {
+                Headers = { { "If-Match", etag } },
+                Content = new StringContent(Card("uid-a", "Правка один"), Encoding.UTF8, "text/vcard"),
+            }),
+            client.SendAsync(new HttpRequestMessage(HttpMethod.Put, "/dav/contacts/a.vcf")
+            {
+                Headers = { { "If-Match", etag } },
+                Content = new StringContent(Card("uid-a", "Правка два"), Encoding.UTF8, "text/vcard"),
+            }));
+
+        var statuses = results.Select(r => (int)r.StatusCode).OrderBy(s => s).ToArray();
+        Assert.Equal([204, 412], statuses);
+
+        // the winner's version is what's stored — not a blind merge
+        var stored = await (await client.GetAsync("/dav/contacts/a.vcf")).Content.ReadAsStringAsync();
+        Assert.Matches("Правка (один|два)", stored);
+    }
+
+    [Fact]
+    public async Task Delete_HonorsIfMatch_StaleIs412()
+    {
+        var client = fixture.CreateClient();
+        var put1 = await PutAsync(client, "/dav/contacts/a.vcf", Card("uid-a", "Анна"));
+        var staleEtag = put1.Headers.ETag!.ToString();
+
+        // the card is updated between reading and deleting
+        var put2 = await PutAsync(client, "/dav/contacts/a.vcf", Card("uid-a", "Анна Иванова"), ifMatch: staleEtag);
+        var freshEtag = put2.Headers.ETag!.ToString();
+
+        var staleDelete = await client.SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/dav/contacts/a.vcf")
+        {
+            Headers = { { "If-Match", staleEtag } },
+        });
+        Assert.Equal(HttpStatusCode.PreconditionFailed, staleDelete.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dav/contacts/a.vcf")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent,
+            (await client.SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/dav/contacts/a.vcf")
+            {
+                Headers = { { "If-Match", freshEtag } },
+            })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/dav/contacts/a.vcf")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_WithoutIfMatch_DeletesCurrentVersion()
+    {
+        var client = fixture.CreateClient();
+        await PutAsync(client, "/dav/contacts/a.vcf", Card("uid-a", "Анна"));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync("/dav/contacts/a.vcf")).StatusCode);
+    }
+
+    [Fact]
     public async Task Report_AddressbookMultiget_ReturnsVcardData()
     {
         var client = fixture.CreateClient();

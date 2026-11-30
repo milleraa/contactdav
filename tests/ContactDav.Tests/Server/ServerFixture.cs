@@ -15,7 +15,11 @@ namespace ContactDav.Tests.Server;
 /// Create <see cref="CreateClient"/> lazily builds the host, so auth settings
 /// must be applied before the first request.
 /// </summary>
-public sealed class ServerFixture(bool enableAuth = false, bool enableOidc = false, string? locale = null) : WebApplicationFactory<Program>
+public sealed class ServerFixture(
+    bool enableAuth = false,
+    bool enableOidc = false,
+    string? locale = null,
+    string environment = "Development") : WebApplicationFactory<Program>
 {
     public string DbPath { get; } =
         Path.Combine(Path.GetTempPath(), $"contactdav-it-{Guid.NewGuid():N}.db");
@@ -33,6 +37,7 @@ public sealed class ServerFixture(bool enableAuth = false, bool enableOidc = fal
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseEnvironment(environment);
         builder.UseSetting("Database:Path", DbPath);
         builder.UseSetting("Debug:TraceFile", TraceFile);
         if (locale is not null)

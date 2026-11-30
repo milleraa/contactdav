@@ -54,12 +54,14 @@ public static class ContactMapper
         if (upsert.GivenName is not null || upsert.FamilyName is not null)
         {
             var parts = SplitN(card.GetFirst("N")?.RawValue);
-            var family = upsert.FamilyName ?? parts.FirstOrDefault() ?? "";
-            var given = upsert.GivenName ?? (parts.Length > 1 ? parts[1] : "") ?? "";
-            if (family.Length == 0 && given.Length == 0)
+            // N:Fam;Given;Additional;Prefix;Suffix — the UI edits family/given,
+            // the remaining components round-trip untouched
+            var family = upsert.FamilyName ?? parts[0];
+            var given = upsert.GivenName ?? parts[1];
+            if (family.Length == 0 && given.Length == 0 && parts[2..].All(string.IsNullOrEmpty))
                 card.Remove("N");
             else
-                card.Set("N", JoinN(family, given));
+                card.Set("N", JoinN([family, given, .. parts[2..]]));
         }
 
         // contract: top-level string fields set to null clear the value
@@ -135,16 +137,23 @@ public static class ContactMapper
         if (n is null)
             return (null, null);
         var parts = SplitN(n.RawValue);
-        var family = parts.Length > 0 ? NullIfEmpty(parts[0]) : null;
-        var given = parts.Length > 1 ? NullIfEmpty(parts[1]) : null;
+        var family = NullIfEmpty(parts[0]);
+        var given = NullIfEmpty(parts[1]);
         return (given, family);
     }
 
-    static string[] SplitN(string? raw) =>
-        raw?.Split(';') ?? [];
+    /// <summary>Splits an N value into exactly 5 unescaped components.</summary>
+    static string[] SplitN(string? raw)
+    {
+        var parts = new string[5];
+        var split = (raw ?? "").Split(';');
+        for (var i = 0; i < 5; i++)
+            parts[i] = i < split.Length ? VCardText.Unescape(split[i]) : "";
+        return parts;
+    }
 
-    static string JoinN(string family, string given) =>
-        string.Join(";", [VCardText.Escape(family), VCardText.Escape(given), "", "", ""]);
+    static string JoinN(string[] parts) =>
+        string.Join(";", parts.Select(VCardText.Escape));
 
     static string? OrgOf(VCard card)
     {

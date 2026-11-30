@@ -1,6 +1,6 @@
 ---
-# Тестовый пользователь для oidc-test-профиля.
-# Логин: demo  Пароль: contactdav-demo
+# Test user for the oidc-test profile.
+# Login: demo  Password: contactdav-demo
 users:
   demo:
     displayname: Demo User

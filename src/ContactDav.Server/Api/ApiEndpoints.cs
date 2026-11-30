@@ -145,8 +145,11 @@ public static class ApiEndpoints
         });
 
         // --- app tokens ---
+        // Management is for the owner: an OIDC session, the configured Basic admin or
+        // an open Development install. A leaked app token must not be able to mint
+        // or revoke other tokens.
 
-        app.MapGet("/api/tokens", (IAppTokenStore tokens) => Results.Ok(
+        app.MapGet("/api/tokens", (HttpContext ctx, IAppTokenStore tokens) => Results.Ok(
             tokens.List().Select(t => new
             {
                 t.Id,
@@ -156,8 +159,11 @@ public static class ApiEndpoints
                 t.LastUsedAt,
             })));
 
-        app.MapPost("/api/tokens", async (HttpRequest req, IAppTokenStore tokens) =>
+        app.MapPost("/api/tokens", async (HttpContext ctx, HttpRequest req, IAppTokenStore tokens) =>
         {
+            if (ForbiddenForToken(ctx))
+                return Results.Json(new { error = AppStrings.TokenManagementForbidden }, statusCode: 403);
+
             var body = await req.ReadFromJsonAsync<TokenNameDto>();
             if (body is null || string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest(new { error = AppStrings.TokenNameRequired });
@@ -180,21 +186,21 @@ public static class ApiEndpoints
             }
         });
 
-        app.MapDelete("/api/tokens/{id}", (string id, IAppTokenStore tokens, IConfiguration config) =>
+        app.MapDelete("/api/tokens/{id}", (HttpContext ctx, string id, IAppTokenStore tokens) =>
         {
-            // Deleting the last token without a config password would open access to everyone
-            var configAuth = !string.IsNullOrEmpty(config["Auth:Username"]) &&
-                             !string.IsNullOrEmpty(config["Auth:Password"]);
-            var all = tokens.List();
-            if (!configAuth && all.Count == 1 && all[0].Id == id)
-                return Results.Conflict(new
-                {
-                    error = AppStrings.LastTokenProtected,
-                });
+            if (ForbiddenForToken(ctx))
+                return Results.Json(new { error = AppStrings.TokenManagementForbidden }, statusCode: 403);
 
             return tokens.Delete(id) ? Results.NoContent() : Results.NotFound();
         });
     }
+
+    /// <summary>
+    /// Token management requires the owner's credentials (OIDC session / config admin /
+    /// open dev install). App tokens carry data access only: no minting, no revoking.
+    /// </summary>
+    static bool ForbiddenForToken(HttpContext ctx) =>
+        string.Equals(ctx.Items["AuthSource"] as string, "token", StringComparison.OrdinalIgnoreCase);
 
     static string KindName(ContactDateKind kind) => kind switch
     {

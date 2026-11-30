@@ -128,6 +128,10 @@ public sealed class VCard
     public void Remove(string name) =>
         properties.RemoveAll(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Removes properties matching the predicate (e.g. a specific group).</summary>
+    public void RemoveAll(Predicate<VCardProperty> match) =>
+        properties.RemoveAll(match);
+
     public static VCard Parse(string text)
     {
         var vcard = new VCard();

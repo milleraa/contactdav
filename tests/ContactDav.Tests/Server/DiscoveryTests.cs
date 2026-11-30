@@ -63,18 +63,27 @@ public class DiscoveryTests : IDisposable
         var response = await fixture.CreateClient().SendAsync(new HttpRequestMessage(HttpMethod.Options, "/dav/"));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var dav = string.Join(" | ", response.Headers.GetValues("DAV"));
-        foreach (var value in dav.Split(" | "))
-        {
-            Assert.Contains("1", value.Split(',').Select(v => v.Trim()));
-            Assert.Contains("3", value.Split(',').Select(v => v.Trim()));
-            Assert.Contains("addressbook", value);
-            Assert.Contains("calendar", value);
-        }
+        // exact tokens: DAVx5's DavResourceFinder checks "addressbook" / "calendar-access"
+        var dav = string.Join(", ", response.Headers.GetValues("DAV"));
+        var tokens = dav.Split(',').Select(v => v.Trim()).ToArray();
+        Assert.Equal(["1", "3", "addressbook", "calendar-access"], tokens);
 
-        // HttpClient splits the multi-valued Allow header into separate values
         var allow = string.Join(", ", response.Content.Headers.GetValues("Allow"));
         foreach (var method in new[] { "OPTIONS", "PROPFIND", "REPORT", "GET", "PUT", "DELETE" })
             Assert.Contains(method, allow);
+    }
+
+    [Fact]
+    public async Task Options_Collections_AdvertiseExactServiceCapabilities()
+    {
+        var client = fixture.CreateClient();
+
+        var contacts = await client.SendAsync(new HttpRequestMessage(HttpMethod.Options, "/dav/contacts/"));
+        var contactsTokens = string.Join(",", contacts.Headers.GetValues("DAV")).Split(',').Select(v => v.Trim()).ToArray();
+        Assert.Equal(["1", "3", "addressbook"], contactsTokens);
+
+        var events = await client.SendAsync(new HttpRequestMessage(HttpMethod.Options, "/dav/events/"));
+        var eventsTokens = string.Join(",", events.Headers.GetValues("DAV")).Split(',').Select(v => v.Trim()).ToArray();
+        Assert.Equal(["1", "3", "calendar-access"], eventsTokens);
     }
 }

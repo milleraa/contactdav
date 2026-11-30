@@ -49,6 +49,7 @@ async function seed(api: APIRequestContext) {
 }
 
 test("generate README screenshots", async ({ page, request }) => {
+    await page.clock.install({ time: new Date("2026-11-30T10:00:00Z") });
     await seed(request);
     await page.setViewportSize({ width: 1440, height: 900 });
 

@@ -30,11 +30,13 @@ cd contactdav
 
 export DOMAIN=dav.example.com        # your domain
 export ACME_EMAIL=you@example.com
+# first login: the admin pair (or OIDC, see below) — production stays closed without them
+export CONTACTDAV_BASIC_USER=admin CONTACTDAV_BASIC_PASSWORD='change-me'
 
 docker compose up -d --build         # traefik + contactdav, TLS via Let's Encrypt
 ```
 
-Open `https://dav.example.com`, sign in (see below), then create an app token on the **«Токены»** page and configure your devices.
+Open `https://dav.example.com`, sign in with the Basic credentials, then create an app token on the **Tokens** page («Токены» in the RU UI) and configure your devices. (Prefer OIDC for the browser login? Skip the Basic pair and set `OIDC_AUTHORITY` — see below; the first token is then created from the OIDC session.)
 
 <details>
 <summary>Deploying behind an existing Traefik instance</summary>
@@ -89,10 +91,10 @@ Discovery is served directly from `/.well-known/carddav|caldav` (a `PROPFIND` th
 | Web UI + `/api` | OIDC session cookie **or** Basic (token / configured password) |
 | `/dav/`, `/.well-known/` | Basic only: app tokens from the UI, or `Auth:Username`/`Auth:Password` |
 
-- A fresh install with no password, no tokens and no OIDC is **open** (local development convenience). After the first token is created (or any auth source configured) access is closed.
+- A fresh install is **closed in Production**: without a configured password, OIDC or a token, `/dav` and `/api` answer `401` (the UI shell stays public so the SPA can render its login state). The anonymous "open" mode exists only in Development or with `Auth:AllowAnonymous=true`.
 - Token secrets are shown **once** at creation and stored as SHA-256; `last used` is tracked per token.
-- The last remaining token cannot be deleted (`409`) — the server must not silently reopen.
-- ID tokens are validated: signature via JWKS, `iss`/`aud`/`exp`, PKCE on the code flow.
+- App tokens carry **data access only** — minting and revoking tokens requires the owner (an OIDC session or the configured Basic admin), so a leaked token cannot escalate.
+- ID tokens are validated: signature via JWKS, `iss`/`aud`/`exp`, PKCE on the code flow. Behind Traefik the callback follows `X-Forwarded-Proto` (`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, preset in the compose file).
 
 ## Screenshots
 

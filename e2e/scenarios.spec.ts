@@ -14,6 +14,8 @@ async function createContact(api: APIRequestContext, contact: object)
 }
 
 test("creating a contact with dates: appears in the list and the dates calendar", async ({ page }) => {
+    // fixed clock: the events window and ages are deterministic regardless of run date
+    await page.clock.install({ time: new Date("2026-11-30T10:00:00Z") });
     await page.goto("/#/");
 
     await page.getByRole("button", { name: "Новый контакт" }).click();
@@ -79,6 +81,7 @@ test("search filters the list", async ({ page, request }) => {
 });
 
 test("editing: name and birthday update, the calendar follows", async ({ page, request }) => {
+    await page.clock.install({ time: new Date("2026-11-30T10:00:00Z") });
     await createContact(request, {
         displayName: "Борис Мишин",
         dates: [{ kind: "birthday", label: null, date: { year: 1980, month: 12, day: 10 } }],

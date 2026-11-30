@@ -62,10 +62,7 @@ public static class AppStrings
     public static string TokenNameExists(string name) =>
         Ru ? $"токен с именем «{name}» уже существует" : $"a token named \"{name}\" already exists";
 
-    public static string LastTokenProtected =>
-        Ru
-            ? "нельзя удалить последний токен: доступ станет открытым. Сначала создайте другой токен или задайте Auth:Username/Auth:Password"
-            : "cannot delete the last token: access would become open. Create another token first or set Auth:Username/Auth:Password";
-
-    public static string TokenNameRequiredArg => Ru ? "имя токена обязательно" : "token name is required";
+    public static string TokenManagementForbidden => Ru
+        ? "токен не имеет права управлять другими токенами; войдите через OIDC или используйте учётную запись из конфигурации"
+        : "an app token cannot manage other tokens; sign in via OIDC or use the configured admin account";
 }

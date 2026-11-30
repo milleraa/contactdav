@@ -1,11 +1,11 @@
-# Инфраструктура для самостоятельного хостинга ContactDav за Traefik с Let's Encrypt.
+# Self-hosting ContactDav behind Traefik with Let's Encrypt.
 #
-# Продакшн:  docker compose up -d contactdav traefik      (OIDC по желанию через env)
-# OIDC-тест: export DOMAIN=dav.local; docker compose --profile oidc-test up -d
-#   — поднимается Authelia (issuer https://auth.$DOMAIN) c учёткой demo / contactdav-demo
+# Production: docker compose up -d contactdav traefik      (OIDC optional, via env)
+# OIDC test:  export DOMAIN=dav.local; docker compose --profile oidc-test up -d
+#   — starts Authelia (issuer https://auth.$DOMAIN) with the demo / contactdav-demo account
 #
-# Если traefik уже работает у вас отдельно — уберите сервис traefik и подключите
-# contactdav к существующей сети и label-схеме.
+# If you already run your own Traefik — drop the traefik service and attach
+# contactdav to your existing network and label scheme.
 
 name: contactdav
 
@@ -17,7 +17,7 @@ services:
       - --providers.docker.exposedbydefault=false
       - --entrypoints.web.address=:80
       - --entrypoints.websecure.address=:443
-      # редирект на TLS
+      # redirect everything to TLS
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
       # Let's Encrypt
@@ -35,16 +35,18 @@ services:
   contactdav:
     build: .
     environment:
-      # Basic для DAV-клиентов можно задать здесь, но лучше создавать
-      # именованные токены в UI (страница «Токены»).
+      # Static Basic credentials for DAV clients; named tokens created in the
+      # UI (the Tokens page) are the preferred per-device mechanism.
       Auth__Username: ${CONTACTDAV_BASIC_USER:-}
       Auth__Password: ${CONTACTDAV_BASIC_PASSWORD:-}
-      # Язык по умолчанию для UI, DAV-коллекций и ICS-событий: ru | en
+      # Default locale for the UI, DAV collection names and ICS event summaries: ru | en
       Ui__DefaultLocale: ${UI_LOCALE:-ru}
-      # OIDC (PocketId/Authelia); для oidc-test-профиля не задавайте — он задаётся ниже
+      # OIDC (PocketId/Authelia); leave unset for the oidc-test profile below
       Oidc__Authority: ${OIDC_AUTHORITY:-}
       Oidc__ClientId: ${OIDC_CLIENT_ID:-contactdav}
       Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:-}
+      # TLS terminates at traefik — the OIDC redirect_uri must follow X-Forwarded-Proto
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
     labels:
       - traefik.enable=true
       - traefik.http.routers.contactdav.rule=Host(`${DOMAIN:?задайте DOMAIN}`)
@@ -55,18 +57,22 @@ services:
       - contactdav-data:/app/data
     restart: unless-stopped
 
-  # Контейнерный OIDC для ручной проверки: http(s)://auth.$DOMAIN
+  # Containerized OIDC for manual testing: http(s)://auth.$DOMAIN
   authelia:
     profiles: ["oidc-test"]
-    image: authelia/authelia:latest
+    image: authelia/authelia:4.39
     volumes:
       - ./deploy/authelia:/config
     environment:
-      # подставляются в configuration.yml при старте Authelia
-      AUTHELIA_SESSION_DOMAIN: ${DOMAIN}
-      AUTHELIA_OIDC_ISSUER: https://auth.${DOMAIN}
-      # подмаунченный сертификат не нужен при работе за traefik; но oidc-test
-      # использует httpchallenge LE как и всё остальное
+      # the domain is substituted into the config at startup (Authelia has no ${VAR} YAML expansion)
+      DOMAIN: ${DOMAIN}
+    # the dav.example.com placeholder in configuration.yml is rendered to $DOMAIN
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        sed "s|dav\.example\.com|$$DOMAIN|g" /config/configuration.yml > /tmp/configuration.yml
+        exec authelia --config /tmp/configuration.yml
     labels:
       - traefik.enable=true
       - traefik.http.routers.authelia.rule=Host(`auth.${DOMAIN}`)

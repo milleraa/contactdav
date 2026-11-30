@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Net;
 using System.Text;
 using ContactDav.Tests.Server;
@@ -58,7 +59,11 @@ public class LocaleTests : IDisposable
         var birthday = await client.GetAsync("/dav/events/bday-a.vcf.ics");
         Assert.Contains("SUMMARY:Birthday: John Doe", await birthday.Content.ReadAsStringAsync());
 
-        var custom = await client.GetAsync("/dav/events/custom1-a.vcf.ics");
+        // key-based hrefs: custom-<eventkey>-a.vcf.ics
+        var listing = DavTestXml.Multistatus(await client.PropfindAsync("/dav/events/", depth: "1"));
+        var customHref = listing.Single(r =>
+            Regex.IsMatch(r.Href, @"^/dav/events/custom-cd.{10}-a\.vcf\.ics$")).Href;
+        var custom = await client.GetAsync(customHref);
         Assert.Contains("SUMMARY:Wedding: John Doe", await custom.Content.ReadAsStringAsync());
     }
 

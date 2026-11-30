@@ -1,6 +1,8 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using ContactDav.Server.Storage;
+using Microsoft.AspNetCore.Http;
 
 namespace ContactDav.Server.Auth;
 
@@ -8,16 +10,22 @@ namespace ContactDav.Server.Auth;
 /// Unified access matrix:
 ///   /dav, /.well-known — Basic only (config password or app token); OIDC cookies are not accepted;
 ///   /api              — Basic or OIDC session;
-///   UI (shell/assets) — open when OIDC is configured (the SPA checks /auth/status itself), otherwise Basic;
+///   UI (shell/assets) — always open (static files only; the SPA checks /auth/status itself);
 ///   /healthz, /auth   — always open.
-/// Access is fully open only on a clean install: no config password, no tokens, no OIDC.
+/// The anonymous "open" mode exists only in Development (or with Auth:AllowAnonymous=true):
+/// a fresh Production install without any auth source is closed.
+/// On success, the credential source is recorded in HttpContext.Items["AuthSource"]:
+/// "config" | "token" | "oidc" | "open" — API endpoints use it for finer-grained rules.
 /// </summary>
 public sealed class BasicAuthMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext ctx, IConfiguration config, Storage.IAppTokenStore tokens)
+    public async Task InvokeAsync(
+        HttpContext ctx,
+        Microsoft.AspNetCore.Hosting.IWebHostEnvironment env,
+        IConfiguration config,
+        IAppTokenStore tokens)
     {
-        var path = ctx.Request.Path;
-        if (path.StartsWithSegments("/healthz") || path.StartsWithSegments("/auth"))
+        if (ctx.Request.Path.StartsWithSegments("/healthz") || ctx.Request.Path.StartsWithSegments("/auth"))
         {
             await next(ctx);
             return;
@@ -29,21 +37,31 @@ public sealed class BasicAuthMiddleware(RequestDelegate next)
         var tokenAuth = tokens.AnyExist();
         var hasBasicSources = configAuth || tokenAuth;
         var oidcConfigured = !string.IsNullOrEmpty(config["Oidc:Authority"]);
+        var openMode = env.IsDevelopment() ||
+                      string.Equals(config["Auth:AllowAnonymous"], "true", StringComparison.OrdinalIgnoreCase);
 
-        var isDav = path.StartsWithSegments("/dav") || path.StartsWithSegments("/.well-known");
-        var isApi = path.StartsWithSegments("/api");
+        var isDav = ctx.Request.Path.StartsWithSegments("/dav") || ctx.Request.Path.StartsWithSegments("/.well-known");
+        var isApi = ctx.Request.Path.StartsWithSegments("/api");
 
-        if (isDav)
+        if (ctx.User.Identity?.IsAuthenticated == true && !isDav)
         {
-            // DAV clients only speak Basic; browser sessions have no effect here.
-            // Open only on a clean dev install: no OIDC, no Basic sources.
-            if (!hasBasicSources && !oidcConfigured)
+            ctx.Items["AuthSource"] = "oidc";
+            await next(ctx);
+            return;
+        }
+
+        if (isDav || isApi)
+        {
+            // open only for a Development-style install: no OIDC, no Basic sources
+            if (!hasBasicSources && !oidcConfigured && openMode)
             {
+                ctx.Items["AuthSource"] = "open";
                 await next(ctx);
                 return;
             }
-            if (ValidBasic(ctx, configAuth, configUser, configPassword, tokens))
+            if (ValidBasic(ctx, configAuth, configUser, configPassword, tokens, out var source))
             {
+                ctx.Items["AuthSource"] = source;
                 await next(ctx);
                 return;
             }
@@ -51,50 +69,27 @@ public sealed class BasicAuthMiddleware(RequestDelegate next)
             return;
         }
 
-        if (isApi)
-        {
-            if (ctx.User.Identity?.IsAuthenticated == true) // OIDC session
-            {
-                await next(ctx);
-                return;
-            }
-            if (ValidBasic(ctx, configAuth, configUser, configPassword, tokens))
-            {
-                await next(ctx);
-                return;
-            }
-            // open only on a clean dev install: no OIDC, no Basic sources
-            if (!hasBasicSources && !oidcConfigured)
-            {
-                await next(ctx);
-                return;
-            }
-            Challenge(ctx);
-            return;
-        }
-
-        // UI: with OIDC the shell is open; the SPA checks the session via /auth/status itself
-        if (oidcConfigured || !hasBasicSources)
-        {
-            await next(ctx);
-            return;
-        }
-        if (ValidBasic(ctx, configAuth, configUser, configPassword, tokens))
-        {
-            await next(ctx);
-            return;
-        }
-        Challenge(ctx);
+        // UI shell: static assets only, no data without an authenticated /api call
+        await next(ctx);
     }
 
-    static bool ValidBasic(HttpContext ctx, bool configAuth, string? configUser, string? configPassword, Storage.IAppTokenStore tokens)
+    static bool ValidBasic(
+        HttpContext ctx, bool configAuth, string? configUser, string? configPassword,
+        IAppTokenStore tokens, out string source)
     {
+        source = "";
         if (ParseBasic(ctx.Request.Headers.Authorization.ToString()) is not (var user, var password))
             return false;
         if (configAuth && FixedEquals(user, configUser!) && FixedEquals(password, configPassword!))
+        {
+            source = "config";
             return true;
+        }
         if (tokens.Verify(user, password))
+        {
+            source = "token";
             return true;
+        }
         return false;
     }
 

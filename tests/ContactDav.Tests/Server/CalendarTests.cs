@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using ContactDav.Tests.Server;
 using Xunit;
 
@@ -47,7 +48,9 @@ public class CalendarTests : IDisposable
         Assert.NotNull(bday.Prop("getetag"));
         Assert.Contains("calendar", bday.Prop("getcontenttype"));
 
-        Assert.Contains(resources, r => r.Href == "/dav/events/custom1-a.vcf.ics");
+        // custom events get key-based hrefs: custom-<eventkey>-<id>.ics
+        Assert.Contains(resources, r =>
+            System.Text.RegularExpressions.Regex.IsMatch(r.Href, @"^/dav/events/custom-cd.{10}-a\.vcf\.ics$"));
     }
 
     [Fact]
@@ -98,9 +101,10 @@ public class CalendarTests : IDisposable
 
         // The 05-20 birthday falls into the window; the 12-01 custom date does not
         var resources = DavTestXml.Multistatus(response);
-        var bday = Assert.Single(resources, r => r.Href == "/dav/events/bday-a.vcf.ics");
+        // only the 05-20 birthday falls into the window; the custom 12-01 date does not
+        var bday = Assert.Single(resources);
+        Assert.Equal("/dav/events/bday-a.vcf.ics", bday.Href);
         Assert.Contains("RRULE:FREQ=YEARLY", bday.Prop("calendar-data"));
-        Assert.DoesNotContain(resources, r => r.Href == "/dav/events/custom1-a.vcf.ics");
     }
 
     [Fact]
@@ -157,6 +161,49 @@ public class CalendarTests : IDisposable
         Assert.Contains("DTSTART;VALUE=DATE:19910615", ics);
         // The UID is stable — clients update the same event instead of creating a new one
         Assert.Contains("UID:bday-uid-a@contactdav", ics);
+    }
+
+    [Fact]
+    public async Task CustomEventUid_StableWhenSiblingDateDeleted()
+    {
+        var client = fixture.CreateClient();
+        // a phone creates the card without keys — the server assigns them on PUT
+        var put1 = await client.PutAsync("/dav/contacts/a.vcf", new StringContent(
+            "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:uid-a\r\nFN:Анна\r\n" +
+            "item1.X-ABDATE:2020-01-05\r\nitem1.X-ABLABEL:Знакомство\r\n" +
+            "item2.X-ABDATE:2020-02-10\r\nitem2.X-ABLABEL:Свадьба\r\n" +
+            "END:VCARD\r\n", Encoding.UTF8, "text/vcard"));
+        Assert.Equal(HttpStatusCode.Created, put1.StatusCode);
+
+        // all events with payloads via calendar-query
+        var all = DavTestXml.Multistatus(await client.ReportAsync("/dav/events/",
+            """
+            <C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+             <D:prop><D:getetag/><C:calendar-data/></D:prop>
+             <C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT"/></C:comp-filter></C:filter>
+            </C:calendar-query>
+            """));
+        var wedding = all.Single(r => r.Prop("calendar-data")!.Contains("Свадьба"));
+        var weddingHref = wedding.Href;
+        var weddingUid = Regex.Match(wedding.Prop("calendar-data")!, @"UID:(\S+)").Groups[1].Value;
+
+        // deleting the first date (Знакомство) — Свадьба must keep its href and UID
+        var etag = put1.Headers.ETag!.ToString();
+        var put2 = await client.SendAsync(new HttpRequestMessage(HttpMethod.Put, "/dav/contacts/a.vcf")
+        {
+            Headers = { { "If-Match", etag } },
+            Content = new StringContent(
+                "BEGIN:VCARD\r\nVERSION:4.0\r\nUID:uid-a\r\nFN:Анна\r\n" +
+                "item2.X-ABDATE:2020-02-10\r\nitem2.X-ABLABEL:Свадьба\r\n" +
+                "END:VCARD\r\n", Encoding.UTF8, "text/vcard"),
+        });
+        Assert.True(put2.IsSuccessStatusCode, $"update failed: {put2.StatusCode}");
+
+        var weddingGet = await client.GetAsync(weddingHref);
+        Assert.Equal(HttpStatusCode.OK, weddingGet.StatusCode);
+        var ics = await weddingGet.Content.ReadAsStringAsync();
+        Assert.Contains($"UID:{weddingUid}", ics);
+        Assert.Contains("SUMMARY:Свадьба: Анна", ics);
     }
 
     [Fact]

@@ -40,9 +40,9 @@ public static class BirthdayCalendar
                     summary = AppStrings.AnniversarySummary(displayName);
                     break;
                 default:
-                    customIndex++;
-                    prefix = $"custom{customIndex}";
                     label = d.Label;
+                    // stable per-date identity: event UID survives reordering/deleting siblings
+                    prefix = d.EventKey is { } key ? $"custom-{key}" : $"custom{++customIndex}";
                     summary = $"{d.Label}: {displayName}";
                     break;
             }

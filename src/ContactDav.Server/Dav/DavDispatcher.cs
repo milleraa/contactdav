@@ -43,7 +43,7 @@ public static class DavDispatcher
 
         if (ctx.Request.Method == "OPTIONS")
         {
-            ctx.Response.Headers["DAV"] = "1, 3, addressbook, calendar";
+            ctx.Response.Headers["DAV"] = "1, 3, addressbook, calendar-access";
             ctx.Response.Headers["Allow"] = AllowHeader;
             ctx.Response.StatusCode = StatusCodes.Status200OK;
             return;
@@ -105,7 +105,7 @@ public static class DavDispatcher
                 return;
 
             case "OPTIONS":
-                ctx.Response.Headers["DAV"] = "1, 3, addressbook, calendar";
+                ctx.Response.Headers["DAV"] = "1, 3, addressbook, calendar-access";
                 ctx.Response.Headers["Allow"] = AllowHeader;
                 ctx.Response.StatusCode = StatusCodes.Status200OK;
                 return;
@@ -221,10 +221,22 @@ public static class DavDispatcher
                 return;
 
             case "DELETE":
-                ctx.Response.StatusCode = store.Delete(id)
+            {
+                // If-Match, when sent by the client, must be honored (412 on stale version)
+                var ifMatch = ctx.Request.Headers.IfMatch.ToString();
+                bool deleted;
+                if (ifMatch == "*")
+                    deleted = store.Delete(id);
+                else if (ifMatch.Length > 0)
+                    deleted = store.DeleteIfMatch(id, ETags.Unquoted(ifMatch));
+                else
+                    deleted = store.Delete(id);
+
+                ctx.Response.StatusCode = deleted
                     ? StatusCodes.Status204NoContent
-                    : StatusCodes.Status404NotFound;
+                    : store.Get(id) is null ? StatusCodes.Status404NotFound : StatusCodes.Status412PreconditionFailed;
                 return;
+            }
 
             default:
                 ctx.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
@@ -260,6 +272,11 @@ public static class DavDispatcher
 
         if (card.GetFirst("UID") is null)
             card.AddText("UID", null, $"{Guid.NewGuid():N}@contactdav");
+        // phone-created cards have no event keys — adopt them from the previous
+        // version (by label) or assign fresh, so derived calendar UIDs stay stable
+        if (store.Get(id) is { } previous)
+            ContactDates.AdoptEventKeys(card, previous.VCard);
+        ContactDates.AssignMissingEventKeys(card);
 
         var text = card.Serialize();
         var existing = store.Get(id);
@@ -268,14 +285,28 @@ public static class DavDispatcher
         if (ifMatch.Length > 0)
         {
             // RFC 6352 §6.3.1: PUT on a contact is conditional; If-Match must match
-            if (existing is null || (ifMatch != "*" && ETags.Unquoted(ifMatch) != existing.ETag))
+            if (ifMatch == "*")
+            {
+                if (existing is null)
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status412PreconditionFailed;
+                    return;
+                }
+                var updated = store.Upsert(id, text);
+                ctx.Response.StatusCode = StatusCodes.Status204NoContent;
+                ctx.Response.Headers.ETag = ETags.Quoted(updated.ETag);
+                return;
+            }
+
+            // atomic: two writers holding the same ETag cannot both succeed
+            var swapped = store.CompareAndSwap(id, text, ETags.Unquoted(ifMatch));
+            if (swapped is null)
             {
                 ctx.Response.StatusCode = StatusCodes.Status412PreconditionFailed;
                 return;
             }
-            var updated = store.Upsert(id, text);
             ctx.Response.StatusCode = StatusCodes.Status204NoContent;
-            ctx.Response.Headers.ETag = ETags.Quoted(updated.ETag);
+            ctx.Response.Headers.ETag = ETags.Quoted(swapped.ETag);
             return;
         }
 
@@ -313,7 +344,7 @@ public static class DavDispatcher
                 return;
 
             case "OPTIONS":
-                ctx.Response.Headers["DAV"] = "1, 3, calendar";
+                ctx.Response.Headers["DAV"] = "1, 3, calendar-access";
                 ctx.Response.Headers["Allow"] = AllowHeader;
                 ctx.Response.StatusCode = StatusCodes.Status200OK;
                 return;

@@ -1,6 +1,7 @@
----
-# Authelia для КОНТЕЙНЕРНОГО ТЕСТА OIDC (docker compose --profile oidc-test).
-# Продакшн-IdP (PocketId) настраивается через env contactdav, этот конфиг — только для теста.
+# Authelia for the CONTAINERIZED OIDC TEST (docker compose --profile oidc-test).
+# Production IdP (PocketId etc.) is configured via the contactdav env; this file is test-only.
+# Schema corresponds to Authelia 4.39 (pinned in docker-compose.yml). The domain
+# placeholder `dav.example.com` is replaced with $DOMAIN at container start (compose command).
 theme: auto
 server:
   address: tcp://0.0.0.0:9091
@@ -13,34 +14,74 @@ storage:
 authentication_backend:
   file:
     path: /config/users_database.yml
+# no SMTP in the test profile — the reset-password JWT secret is random test-only
+identity_validation:
+  reset_password:
+    jwt_secret: e2e_test_only_change_me_0123456789abcdef
 access_control:
   default_policy: one_factor
 session:
   cookies:
     - name: authelia_session
-      domain: ${AUTHELIA_SESSION_DOMAIN}
-      authelia_url: https://auth.${AUTHELIA_SESSION_DOMAIN}
+      domain: dav.example.com
+      authelia_url: https://auth.dav.example.com
   expiration: 1h
   inactivity: 5m
-  remember_me_duration: 1M
+  remember_me: 1M
 totp:
   issuer: ContactDav-test
 webauthn:
   disable: true
-oidc:
-  hmac_secret: e2e_test_only_change_me_0123456789
-  issuer: ${AUTHELIA_OIDC_ISSUER}
-  clients:
-    - client_id: contactdav
-      client_name: ContactDav
-      # docker run --rm authelia/authelia:latest authelia crypto hash generate argon2 --password 'contactdav-demo-secret'
-      client_secret: $argon2id$v=19$m=65536,t=3,p=4$Io4NI03Qs/kuqtTIqfjXQA$HqulD0aPpcJ3SftJY7xFTgzCTfIhKsHh8GRb7NVT8Xw
-      public: false
-      authorization_policy: one_factor
-      redirect_uris:
-        - https://${AUTHELIA_SESSION_DOMAIN}/signin-oidc
-      scopes:
-        - openid
-        - profile
-      consent_mode: auto
-      token_endpoint_auth_method: client_secret_basic
+notifier:
+  filesystem:
+    filename: /config/notifications.txt
+identity_providers:
+  oidc:
+    hmac_secret: e2e_test_only_change_me_0123456789abcdefghijklmnopqrstuvwxyzABCDEF
+    # test-only RSA key (generated with `authelia crypto pair rsa generate`)
+    jwks:
+      - algorithm: RS256
+        use: sig
+        key: |
+          -----BEGIN PRIVATE KEY-----
+          MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDZTX6jTdcromj0
+          JKr65lbkGLA3OhQwhl8oQocBxpJ2am0kKiQkgeOI7gS9i86tzSXBSiYV3Y+5Aoox
+          GslB5Z3U+CCpyr7L0zqbuW+p+LX1JXPIykmlLI/2nIZ32GwJAdibDAxtrovAK8Oi
+          UPhJaAUEcMVadpTjfSlFBoN56m9wktnSgVElx44br4o1m9K1awkKyBEPDdlsnm9J
+          xP6xJGBO+frgxM38s4DVnoWfa8ME7A3ixyHhL2+OlrrXu6Yg9GG25e7TkxKYbVZl
+          8Ey6Hy++PS5gZsWak7ByY5v1RVMoIzqy08aI44ifVa3G3AI762mOhzUXVqwcnXy6
+          GUtXcFYZAgMBAAECggEALUDGLpv3Q07/LFi2gqmVTssVZ2rg6XoSNwAjvWrs9VwU
+          foOII1IpYEqxEggbcnZWdnpKlCMf2xd8T92UK/T1eXRy2Okv8qJ6ghOL/Ymd2v+B
+          rT7zN0KgeGsAVdTsKrQHt8I6lFzVHZ//jb3u9tqCsPoLH1uyhe16urUwjCMWMgsA
+          tSuTJeCnMcY4Tzg+u0ipELUTyeQKxyPadMaq6IvYMJvkBdOAJUYJWVwIiGKK+Xic
+          i70TqUKtKgqa8aHOx2z9NBseOthPC+s9C8Mmdy1HnZe4VxUlueMJX8HOveRwPLzV
+          SyfsxOezXJG78vdas0o3cMIax7t0UABD+OuRWuoUQQKBgQDrs0qmSbd8fD22arwn
+          HHVXXdbJDJ1bchF16ol/2EKFj9W2LW8SF/BoZQGTeoFhRs+VrfSbmg5g+Ujfdlbf
+          SbRxxfc1gXuBi8yVd3gT3Va0Jp3Q7DwSKz69olPo6ctLLOhC3hPMXFyNdF1oambR
+          pECGa7CTn3NiWo8b5JTx6H8e5wKBgQDsBJKluvqD7AXlZblLMZSssq34f3EBOGaH
+          dziAD/omcVWzaV1szFYtwnGxiT9AgR7B9B3dfjtYxhPXP9dp7nArWARJ3YYf02mp
+          /cWcTsHnIWOHyvKji/qNUho7Tb4xYB/rYFtKEIhTn1HYoWw65ZsUcxc9WEIzCMxH
+          Jtt9oD9C/wKBgQCimkH5jgmDW8LHQcMjyEI7T4WJlaZJG9xn2LGa/PqHYb8xuw5R
+          ESrNGkGIGI+BKHS08hk574HT7KYVY3JzAEn343az9uvZZzRwOMciDSRvi+R76T1X
+          23WhJYd1uzSAXC6vUr2d0moXPBvkmOLt5b6N/WUHsozLYWYw+/S1Hov0KQKBgAXD
+          FtF0/yi5Wmt/UEbFrxuIQTcP5XJiLh6gioCV40WM/sqih+VgF7qGRMBQ2Xp5rIaP
+          ryr5KfnA3DslE91CNPrZ60DiZ6PfRXUg/PIT+ifqaMOn8MSNZlCM8JcCDuKltiHI
+          +HGWdb2U5iqjxkCp2l9lb+vPe85DKLmT+UfX4bOBAoGAH6bIXbLwtGerv6pJbirh
+          RebGJIpeSd6hDRd4+/1nFrPH/MfDLrYM/DlTROArj5fAvsehLwBd0eCq4ArKSHdr
+          mEyLiq8EnCWLX+pnujF/gSuVFa3QcZc/SJ1rpqBVIiXIeu9DYWR18jDo24PgNAAH
+          wgZkn4GUvxSacAOuEOmuVAY=
+          -----END PRIVATE KEY-----
+    clients:
+      - client_id: contactdav
+        client_name: ContactDav
+        # docker run --rm authelia/authelia:4.39 authelia crypto hash generate argon2 --password 'contactdav-demo-secret'
+        client_secret: $argon2id$v=19$m=65536,t=3,p=4$Io4NI03Qs/kuqtTIqfjXQA$HqulD0aPpcJ3SftJY7xFTgzCTfIhKsHh8GRb7NVT8Xw
+        public: false
+        authorization_policy: one_factor
+        redirect_uris:
+          - https://dav.example.com/signin-oidc
+        scopes:
+          - openid
+          - profile
+        consent_mode: auto
+        token_endpoint_auth_method: client_secret_basic

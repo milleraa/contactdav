@@ -115,7 +115,16 @@ public class ContactDatesTests
             new(ContactDateKind.Custom, "Свадьба", new(null, 6, 1)),
         };
         ContactDates.Write(card, original);
-        Assert.Equal(original, ContactDates.Extract(card));
+        var extracted = ContactDates.Extract(card);
+
+        // kind/label/date round-trip; custom dates get a stable event key on first write
+        Assert.Equal(original.Take(2), extracted.Take(2));
+        var custom = extracted[2];
+        Assert.Equal(ContactDateKind.Custom, custom.Kind);
+        Assert.Equal("Свадьба", custom.Label);
+        Assert.Equal(new DateValue(null, 6, 1), custom.Date);
+        Assert.NotNull(custom.EventKey);
+        Assert.StartsWith("cd", custom.EventKey);
     }
 
     [Fact]
