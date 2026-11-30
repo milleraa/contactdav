@@ -1,0 +1,10 @@
+---
+# Тестовый пользователь для oidc-test-профиля.
+# Логин: demo  Пароль: contactdav-demo
+users:
+  demo:
+    displayname: Demo User
+    # docker run --rm authelia/authelia:latest authelia crypto hash generate argon2 --password 'contactdav-demo'
+    password: $argon2id$v=19$m=65536,t=3,p=4$UWTwoI+FpAjtmSbkWLvg8g$6znUNRZPMXgrSM4IQOtmHcjFHKs2CyDKtHbnp/RrKSg
+    email: demo@contactdav.test
+    groups: []

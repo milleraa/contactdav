@@ -1,0 +1,80 @@
+# Инфраструктура для самостоятельного хостинга ContactDav за Traefik с Let's Encrypt.
+#
+# Продакшн:  docker compose up -d contactdav traefik      (OIDC по желанию через env)
+# OIDC-тест: export DOMAIN=dav.local; docker compose --profile oidc-test up -d
+#   — поднимается Authelia (issuer https://auth.$DOMAIN) c учёткой demo / contactdav-demo
+#
+# Если traefik уже работает у вас отдельно — уберите сервис traefik и подключите
+# contactdav к существующей сети и label-схеме.
+
+name: contactdav
+
+services:
+  traefik:
+    image: traefik:v3.7
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      # редирект на TLS
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      # Let's Encrypt
+      - --certificatesresolvers.le.acme.email=${ACME_EMAIL:?задайте ACME_EMAIL}
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+    restart: unless-stopped
+
+  contactdav:
+    build: .
+    environment:
+      # Basic для DAV-клиентов можно задать здесь, но лучше создавать
+      # именованные токены в UI (страница «Токены»).
+      Auth__Username: ${CONTACTDAV_BASIC_USER:-}
+      Auth__Password: ${CONTACTDAV_BASIC_PASSWORD:-}
+      # Язык по умолчанию для UI, DAV-коллекций и ICS-событий: ru | en
+      Ui__DefaultLocale: ${UI_LOCALE:-ru}
+      # OIDC (PocketId/Authelia); для oidc-test-профиля не задавайте — он задаётся ниже
+      Oidc__Authority: ${OIDC_AUTHORITY:-}
+      Oidc__ClientId: ${OIDC_CLIENT_ID:-contactdav}
+      Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:-}
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.contactdav.rule=Host(`${DOMAIN:?задайте DOMAIN}`)
+      - traefik.http.routers.contactdav.entrypoints=websecure
+      - traefik.http.routers.contactdav.tls.certresolver=le
+      - traefik.http.services.contactdav.loadbalancer.server.port=8080
+    volumes:
+      - contactdav-data:/app/data
+    restart: unless-stopped
+
+  # Контейнерный OIDC для ручной проверки: http(s)://auth.$DOMAIN
+  authelia:
+    profiles: ["oidc-test"]
+    image: authelia/authelia:latest
+    volumes:
+      - ./deploy/authelia:/config
+    environment:
+      # подставляются в configuration.yml при старте Authelia
+      AUTHELIA_SESSION_DOMAIN: ${DOMAIN}
+      AUTHELIA_OIDC_ISSUER: https://auth.${DOMAIN}
+      # подмаунченный сертификат не нужен при работе за traefik; но oidc-test
+      # использует httpchallenge LE как и всё остальное
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.authelia.rule=Host(`auth.${DOMAIN}`)
+      - traefik.http.routers.authelia.entrypoints=websecure
+      - traefik.http.routers.authelia.tls.certresolver=le
+      - traefik.http.services.authelia.loadbalancer.server.port=9091
+    restart: unless-stopped
+
+volumes:
+  letsencrypt:
+  contactdav-data:

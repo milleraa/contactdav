@@ -1,0 +1,46 @@
+---
+# Authelia для КОНТЕЙНЕРНОГО ТЕСТА OIDC (docker compose --profile oidc-test).
+# Продакшн-IdP (PocketId) настраивается через env contactdav, этот конфиг — только для теста.
+theme: auto
+server:
+  address: tcp://0.0.0.0:9091
+log:
+  level: debug
+storage:
+  encryption_key: e2e_test_only_change_me_0123456789abcdef
+  local:
+    path: /config/db.sqlite3
+authentication_backend:
+  file:
+    path: /config/users_database.yml
+access_control:
+  default_policy: one_factor
+session:
+  cookies:
+    - name: authelia_session
+      domain: ${AUTHELIA_SESSION_DOMAIN}
+      authelia_url: https://auth.${AUTHELIA_SESSION_DOMAIN}
+  expiration: 1h
+  inactivity: 5m
+  remember_me_duration: 1M
+totp:
+  issuer: ContactDav-test
+webauthn:
+  disable: true
+oidc:
+  hmac_secret: e2e_test_only_change_me_0123456789
+  issuer: ${AUTHELIA_OIDC_ISSUER}
+  clients:
+    - client_id: contactdav
+      client_name: ContactDav
+      # docker run --rm authelia/authelia:latest authelia crypto hash generate argon2 --password 'contactdav-demo-secret'
+      client_secret: $argon2id$v=19$m=65536,t=3,p=4$Io4NI03Qs/kuqtTIqfjXQA$HqulD0aPpcJ3SftJY7xFTgzCTfIhKsHh8GRb7NVT8Xw
+      public: false
+      authorization_policy: one_factor
+      redirect_uris:
+        - https://${AUTHELIA_SESSION_DOMAIN}/signin-oidc
+      scopes:
+        - openid
+        - profile
+      consent_mode: auto
+      token_endpoint_auth_method: client_secret_basic

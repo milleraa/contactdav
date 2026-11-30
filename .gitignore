@@ -1,0 +1,27 @@
+# .NET
+bin/
+obj/
+*.user
+
+# артефакты копирования собранного фронта в wwwroot (сам бандл собирается из web/)
+src/ContactDav.Server/wwwroot/assets/
+
+# фронтенд
+web/node_modules/
+web/dist/
+
+# e2e
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
+
+# локальные данные и секреты
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# IDE/OS
+.idea/
+.vscode/
+.DS_Store
