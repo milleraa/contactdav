@@ -25,7 +25,7 @@ Single .NET 10 process serves the JSON API, the DAV endpoints and the built Reac
 ## Quick start
 
 ```bash
-git clone https://github.com/your-name/contactdav.git
+git clone https://github.com/milleraa/contactdav.git
 cd contactdav
 
 export DOMAIN=dav.example.com        # your domain
