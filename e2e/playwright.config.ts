@@ -15,7 +15,7 @@ export default defineConfig({
   webServer: {
     command: "bash run-server.sh",
     url: "http://localhost:5199/healthz",
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CI,
     timeout: 240_000,
   },
   reporter: [["list"]],

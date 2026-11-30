@@ -22,6 +22,12 @@ Single .NET 10 process serves the JSON API, the DAV endpoints and the built Reac
 
 ## Quick start
 
+GitHub Actions runs the backend, frontend and browser tests before building the
+Linux amd64 container. Pushes to `main` publish `ghcr.io/milleraa/contactdav:latest`
+and `sha-<commit>` tags. A tag such as `v1.2.3` also publishes `:1.2.3`.
+Pull requests build the image without publishing it. Published images are listed
+on the [GHCR package page](https://github.com/milleraa/contactdav/pkgs/container/contactdav).
+
 ```bash
 git clone https://github.com/milleraa/contactdav.git
 cd contactdav
