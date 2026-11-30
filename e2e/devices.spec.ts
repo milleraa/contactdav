@@ -61,3 +61,39 @@ test("mobile viewport (390×844): list and creation form work", async ({ page })
     await page.getByRole("button", { name: "Даты" }).click();
     await expect(page.getByText("Ближайшие 90 дней: важных дат нет")).toBeVisible();
 });
+
+for (const width of [320, 390, 600, 1440]) {
+    test(`fields with a type selector do not overlap at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/#/contacts/new");
+        const add = page.getByRole("button", { name: "Добавить", exact: true });
+        await add.nth(0).click();
+        await add.nth(1).click();
+        await add.nth(2).click();
+
+        const types = page.getByRole("combobox", { name: /Тип/ });
+        await types.nth(2).click();
+        await page.getByRole("option", { name: "Другое", exact: true }).click();
+
+        const fields = [
+            ["Телефоны", "+7 921 111-22-33"],
+            ["Email", "anna@example.com"],
+            ["Название", "Свадьба"],
+        ] as const;
+        for (const [index, [label, text]] of fields.entries()) {
+            const value = page.getByRole("textbox", { name: label, exact: true });
+            await value.fill(text);
+            const typeBox = (await types.nth(index).boundingBox())!;
+            const valueBox = (await value.boundingBox())!;
+            if (width >= 600) {
+                expect(valueBox.y).toBeCloseTo(typeBox.y);
+                expect(valueBox.x).toBeGreaterThan(typeBox.x + typeBox.width);
+            } else {
+                // Leave enough room for the floating label above the value field.
+                expect(valueBox.y - (typeBox.y + typeBox.height)).toBeGreaterThanOrEqual(12);
+            }
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth))
+            .toBeLessThanOrEqual(width);
+    });
+}

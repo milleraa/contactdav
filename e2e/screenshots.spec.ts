@@ -74,5 +74,5 @@ test("generate README screenshots", async ({ page, request }) => {
     // contact editor with dates — via the event row
     await page.getByText("Анна Петрова").first().click();
     await expect(page.getByLabel("Отображаемое имя *")).toHaveValue("Анна Петрова");
-    await page.screenshot({ path: "../docs/screenshots/edit-light.png" });
+    await page.screenshot({ path: "../docs/screenshots/edit-light.png", fullPage: true });
 });

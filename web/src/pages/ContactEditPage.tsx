@@ -440,6 +440,15 @@ function editError(error: unknown, t: TranslateFn, fallback: string): string {
   return error instanceof Error ? error.message : t(fallback);
 }
 
+const typedRowLayout = {
+  display: "grid",
+  gridTemplateColumns: { xs: "minmax(0, 1fr) auto", sm: "180px minmax(0, 1fr) auto" },
+  gridTemplateAreas: { xs: '"type type" "value remove"', sm: '"type value remove"' },
+  alignItems: "center",
+  columnGap: 1,
+  rowGap: 2,
+} as const;
+
 function EntryEditor({
   title,
   rows,
@@ -469,9 +478,9 @@ function EntryEditor({
           {t("entry.empty")}
         </Typography>
       )}
-      <Stack spacing={1}>
+      <Stack spacing={2}>
         {rows.map((row, i) => (
-          <Stack key={i} direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+          <Box key={i} sx={typedRowLayout}>
             <TextField
               select
               label={t("common.type")}
@@ -481,7 +490,7 @@ function EntryEditor({
                 copy[i] = { ...row, label: e.target.value as PhoneLabel };
                 onChange(copy);
               }}
-              sx={{ minWidth: 140 }}
+              sx={{ gridArea: "type" }}
             >
               {menuItems.map((m) => (
                 <MenuItem key={m.value} value={m.value}>
@@ -499,14 +508,16 @@ function EntryEditor({
                 onChange(copy);
               }}
               fullWidth
+              sx={{ gridArea: "value" }}
             />
             <IconButton
               aria-label={t("common.delete")}
               onClick={() => onChange(rows.filter((_, j) => j !== i))}
+              sx={{ gridArea: "remove" }}
             >
               <DeleteIcon />
             </IconButton>
-          </Stack>
+          </Box>
         ))}
       </Stack>
     </Box>
@@ -544,8 +555,11 @@ function DatesEditor({
         {rows.map((row, i) => {
           const yearUnknown = row.year === null;
           return (
-            <Stack key={i} spacing={1} sx={{ borderBottom: 1, borderColor: "divider", pb: 2 }}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <Stack key={i} spacing={2} sx={{ borderBottom: 1, borderColor: "divider", pb: 2 }}>
+              <Box sx={row.kind === "custom" ? typedRowLayout : {
+                ...typedRowLayout,
+                gridTemplateAreas: { xs: '"type remove"', sm: '"type . remove"' },
+              }}>
                 <TextField
                   select
                   label={t("common.type")}
@@ -555,7 +569,7 @@ function DatesEditor({
                     copy[i] = { ...row, kind: e.target.value as DateKind };
                     onChange(copy);
                   }}
-                  sx={{ minWidth: 180 }}
+                  sx={{ gridArea: "type" }}
                 >
                   {kindOptions.map((k) => (
                     <MenuItem key={k.value} value={k.value}>
@@ -573,16 +587,19 @@ function DatesEditor({
                       onChange(copy);
                     }}
                     fullWidth
+                    sx={{ gridArea: "value" }}
                   />
                 )}
                 <IconButton
                   aria-label={t("common.delete")}
                   onClick={() => onChange(rows.filter((_, j) => j !== i))}
+                  sx={{ gridArea: "remove" }}
                 >
                   <DeleteIcon />
                 </IconButton>
-              </Stack>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ alignItems: "center" }}>
+              </Box>
+              <Stack direction={{ xs: "column", sm: "row" }} useFlexGap spacing={2}
+                sx={{ alignItems: { xs: "stretch", sm: "center" }, flexWrap: "wrap" }}>
                 <TextField
                   label={t("field.day")}
                   type="number"
