@@ -1,3 +1,4 @@
+using ContactDav.Server.Auth;
 using ContactDav.Server.Dates;
 using ContactDav.Server.Dav;
 using ContactDav.Server.Localization;
@@ -167,9 +168,9 @@ public static class ApiEndpoints
         // an open Development install. A leaked app token must not be able to mint
         // or revoke other tokens.
 
-        app.MapGet("/api/tokens", (HttpContext ctx, IAppTokenStore tokens) => ForbiddenForToken(ctx)
+        app.MapGet("/api/tokens", (HttpContext ctx, IAppTokenStore tokens, AccountScope account) => ForbiddenForToken(ctx)
             ? Results.Json(new { error = AppStrings.TokenManagementForbidden }, statusCode: 403)
-            : Results.Ok(tokens.List().Select(t => new
+            : Results.Ok(tokens.List(account.Owner).Select(t => new
             {
                 t.Id,
                 t.Name,
@@ -178,7 +179,7 @@ public static class ApiEndpoints
                 t.LastUsedAt,
             })));
 
-        app.MapPost("/api/tokens", async (HttpContext ctx, HttpRequest req, IAppTokenStore tokens) =>
+        app.MapPost("/api/tokens", async (HttpContext ctx, HttpRequest req, IAppTokenStore tokens, AccountScope account) =>
         {
             if (ForbiddenForToken(ctx))
                 return Results.Json(new { error = AppStrings.TokenManagementForbidden }, statusCode: 403);
@@ -191,13 +192,14 @@ public static class ApiEndpoints
 
             try
             {
-                var (info, secret) = tokens.Create(body.Name);
+                var (info, secret) = tokens.Create(account.Owner, body.Name);
                 return Results.Created($"/api/tokens/{info.Id}", new
                 {
                     info.Id,
                     info.Name,
                     info.Prefix,
                     info.CreatedAt,
+                    info.LastUsedAt,
                     secret, // shown exactly once
                 });
             }
@@ -207,12 +209,12 @@ public static class ApiEndpoints
             }
         });
 
-        app.MapDelete("/api/tokens/{id}", (HttpContext ctx, string id, IAppTokenStore tokens) =>
+        app.MapDelete("/api/tokens/{id}", (HttpContext ctx, string id, IAppTokenStore tokens, AccountScope account) =>
         {
             if (ForbiddenForToken(ctx))
                 return Results.Json(new { error = AppStrings.TokenManagementForbidden }, statusCode: 403);
 
-            return tokens.Delete(id) ? Results.NoContent() : Results.NotFound();
+            return tokens.Delete(account.Owner, id) ? Results.NoContent() : Results.NotFound();
         });
     }
 

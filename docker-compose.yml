@@ -55,6 +55,7 @@ services:
       - traefik.http.services.contactdav.loadbalancer.server.port=8080
     volumes:
       - contactdav-data:/app/data
+      - contactdav-keys:/root/.aspnet/DataProtection-Keys
     restart: unless-stopped
 
   # Containerized OIDC for manual testing: http(s)://auth.$DOMAIN
@@ -84,3 +85,4 @@ services:
 volumes:
   letsencrypt:
   contactdav-data:
+  contactdav-keys:

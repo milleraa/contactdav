@@ -80,6 +80,7 @@ public sealed class ServerFixture(
         try
         {
             SqliteContactStore.DeleteDatabase(DbPath);
+            if (Directory.Exists(DbPath + ".accounts")) Directory.Delete(DbPath + ".accounts", true);
             if (File.Exists(TraceFile))
                 File.Delete(TraceFile);
         }

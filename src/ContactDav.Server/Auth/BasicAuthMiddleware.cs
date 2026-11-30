@@ -23,7 +23,7 @@ public sealed class BasicAuthMiddleware(RequestDelegate next)
         HttpContext ctx,
         Microsoft.AspNetCore.Hosting.IWebHostEnvironment env,
         IConfiguration config,
-        IAppTokenStore tokens)
+        IAppTokenStore tokens, AccountScope account)
     {
         if ((ctx.Request.Path == "/auth/login" || ctx.Request.Path == "/auth/login/") &&
             string.IsNullOrEmpty(config["Oidc:Authority"]))
@@ -31,7 +31,7 @@ public sealed class BasicAuthMiddleware(RequestDelegate next)
             var username = config["Auth:Username"];
             var password = config["Auth:Password"];
             var configured = !string.IsNullOrEmpty(username) && !string.IsNullOrEmpty(password);
-            if (ValidBasic(ctx, configured, username, password, tokens, out _))
+            if (ValidBasic(ctx, configured, username, password, tokens, out _, out _))
                 ctx.Response.Redirect("/");
             else
                 Challenge(ctx);
@@ -47,8 +47,6 @@ public sealed class BasicAuthMiddleware(RequestDelegate next)
         var configUser = config["Auth:Username"];
         var configPassword = config["Auth:Password"];
         var configAuth = !string.IsNullOrEmpty(configUser) && !string.IsNullOrEmpty(configPassword);
-        var tokenAuth = tokens.AnyExist();
-        var hasBasicSources = configAuth || tokenAuth;
         var oidcConfigured = !string.IsNullOrEmpty(config["Oidc:Authority"]);
         var openMode = env.IsDevelopment() ||
                       string.Equals(config["Auth:AllowAnonymous"], "true", StringComparison.OrdinalIgnoreCase);
@@ -58,6 +56,13 @@ public sealed class BasicAuthMiddleware(RequestDelegate next)
 
         if (ctx.User.Identity?.IsAuthenticated == true && !isDav)
         {
+            var sub = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+            if (sub is null || string.IsNullOrEmpty(sub.Value))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return;
+            }
+            account.Bind(AccountScope.Oidc(sub.Issuer, sub.Value));
             ctx.Items["AuthSource"] = "oidc";
             await next(ctx);
             return;
@@ -66,14 +71,16 @@ public sealed class BasicAuthMiddleware(RequestDelegate next)
         if (isDav || isApi)
         {
             // open only for a Development-style install: no OIDC, no Basic sources
-            if (!hasBasicSources && !oidcConfigured && openMode)
+            if (!configAuth && !oidcConfigured && openMode && !tokens.AnyExist())
             {
+                account.Bind(AccountScope.Local);
                 ctx.Items["AuthSource"] = "open";
                 await next(ctx);
                 return;
             }
-            if (ValidBasic(ctx, configAuth, configUser, configPassword, tokens, out var source))
+            if (ValidBasic(ctx, configAuth, configUser, configPassword, tokens, out var source, out var owner))
             {
+                account.Bind(owner);
                 ctx.Items["AuthSource"] = source;
                 await next(ctx);
                 return;
@@ -88,9 +95,10 @@ public sealed class BasicAuthMiddleware(RequestDelegate next)
 
     static bool ValidBasic(
         HttpContext ctx, bool configAuth, string? configUser, string? configPassword,
-        IAppTokenStore tokens, out string source)
+        IAppTokenStore tokens, out string source, out string owner)
     {
         source = "";
+        owner = AccountScope.Local;
         if (ParseBasic(ctx.Request.Headers.Authorization.ToString()) is not (var user, var password))
             return false;
         if (configAuth && FixedEquals(user, configUser!) && FixedEquals(password, configPassword!))
@@ -98,8 +106,9 @@ public sealed class BasicAuthMiddleware(RequestDelegate next)
             source = "config";
             return true;
         }
-        if (tokens.Verify(user, password))
+        if (tokens.Verify(user, password) is string tokenOwner)
         {
+            owner = tokenOwner;
             source = "token";
             return true;
         }

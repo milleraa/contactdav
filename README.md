@@ -66,6 +66,11 @@ Create a confidential OIDC client:
 - Redirect URI: `https://dav.example.com/signin-oidc`
 - Scopes: `openid`, `profile`
 - Authorization code flow (PKCE)
+- Token endpoint authentication: `client_secret_post`
+
+Each OIDC account has its own address book, derived calendar and app passwords. Identity is the validated issuer and subject, so changing a display name does not change the address book. DAV URLs stay the same for everyone: the app password selects the account. Different users can both name a device `phone`.
+
+**Upgrading a single-user installation:** existing contacts and app passwords stay together under the local account. Existing DAV devices keep working. Use the configured Basic account to manage this data; an OIDC login starts with an empty book, even if its display name matches the Basic username. The old database has no ownership information from which to assign records to OIDC users.
 
 ## Configuration
 
@@ -149,7 +154,7 @@ deploy/authelia         config for the containerized OIDC test profile
 
 ## Operations notes
 
-- **Backup:** stop ContactDav before copying the SQLite file (`data/contactdav.db`; volume `/app/data` in the container), or use SQLite's online backup command.
+- **Backup:** stop ContactDav and copy the whole data directory (volume `/app/data`), including `contactdav.db` and the sibling `contactdav.db.accounts/` directory of per-user SQLite databases. Preserve the `contactdav-keys` volume to keep browser sessions valid across container replacements.
 - Date-without-year events use year 1904 internally (leap-year compatible) — clients show them on the exact month/day.
 - The derived calendar is read-only by design: dates are edited through the vCard, so there is exactly one source of truth and no sync conflicts between contact and calendar data.
 - Deploy behind TLS (Traefik terminates it here); Basic auth without TLS is not for the internet.

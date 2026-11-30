@@ -200,8 +200,7 @@ describe("TokensPage", () => {
       screen.getByText(/Скопируйте секрет сейчас — он больше не будет показан/),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Скопировать" })).toBeInTheDocument();
-    // The list is refreshed after creation.
-    await waitFor(() => expect(mockedListTokens).toHaveBeenCalledTimes(2));
+    expect(mockedListTokens).toHaveBeenCalledTimes(1);
   });
 
   it("copies the secret to the clipboard and confirms", async () => {

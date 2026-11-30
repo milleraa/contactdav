@@ -13,8 +13,10 @@ var builder = WebApplication.CreateBuilder(args);
 AppStrings.Configure(builder.Configuration["Ui:DefaultLocale"]); // env: Ui__DefaultLocale (ru|en)
 
 var databasePath = builder.Configuration["Database:Path"] ?? "data/contactdav.db";
-builder.Services.AddSingleton<IContactStore>(sp => new SqliteContactStore(databasePath));
-builder.Services.AddSingleton<IAppTokenStore>(sp => new SqliteAppTokenStore(databasePath));
+builder.Services.AddScoped<AccountScope>();
+builder.Services.AddScoped<IContactStore>(sp => new SqliteContactStore(
+    sp.GetRequiredService<AccountScope>().ContactsPath(databasePath)));
+builder.Services.AddSingleton<IAppTokenStore>(new SqliteAppTokenStore(databasePath));
 
 // OIDC (PocketId, Authelia, …) — for the browser UI; DAV clients use app tokens (Basic).
 var oidcAuthority = builder.Configuration["Oidc:Authority"];

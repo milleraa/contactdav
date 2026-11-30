@@ -83,12 +83,9 @@ export default function TokensPage() {
       setNewName("");
       setCreated(token);
       setError(null);
-      // Refresh the list so the new token shows up with its prefix.
-      try {
-        setTokens(await listTokens());
-      } catch {
-        // keep the previously loaded list
-      }
+      // The first token closes anonymous access; keep its secret dialog visible.
+      const { secret: _secret, ...info } = token;
+      setTokens((items) => [...(items ?? []), info]);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : t("tokens.createError"));
     } finally {

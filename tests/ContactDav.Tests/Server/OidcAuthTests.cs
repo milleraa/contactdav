@@ -97,6 +97,47 @@ public class OidcAuthTests : IDisposable
     }
 
     [Fact]
+    public async Task TwoSubjects_HaveIndependentBooksCalendarsAndDevicePasswords()
+    {
+        using var aliceFlow = new OidcFlowClient(fixture, fixture.Oidc!);
+        await aliceFlow.FollowGetAsync("/auth/login");
+        fixture.Oidc!.UserId = "another-subject"; // same display name
+        using var bobFlow = new OidcFlowClient(fixture, fixture.Oidc);
+        await bobFlow.FollowGetAsync("/auth/login");
+        using var alice = new HttpClient(new InlineDispatch(fixture, aliceFlow)) { BaseAddress = new("http://localhost/") };
+        using var bob = new HttpClient(new InlineDispatch(fixture, bobFlow)) { BaseAddress = alice.BaseAddress };
+
+        async Task<(HttpClient Client, string Id)> Device(HttpClient owner)
+        {
+            var created = await owner.PostAsJsonAsync("/api/tokens", new { name = "phone" });
+            created.EnsureSuccessStatusCode();
+            var token = await created.Content.ReadFromJsonAsync<JsonElement>();
+            var dav = fixture.CreateClient();
+            dav.DefaultRequestHeaders.Authorization = new("Basic", Convert.ToBase64String(
+                System.Text.Encoding.UTF8.GetBytes("phone:" + token.GetProperty("secret").GetString())));
+            return (dav, token.GetProperty("id").GetString()!);
+        }
+
+        var (aliceDav, aliceId) = await Device(alice);
+        var (bobDav, _) = await Device(bob);
+        Assert.Single((await bob.GetFromJsonAsync<JsonElement[]>("/api/tokens"))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.DeleteAsync("/api/tokens/" + aliceId)).StatusCode);
+        const string path = "/dav/contacts/shared.vcf";
+        static StringContent Card(string name) => new($"BEGIN:VCARD\r\nVERSION:3.0\r\nUID:shared\r\nFN:{name}\r\nBDAY:2000-01-01\r\nEND:VCARD\r\n");
+        (await aliceDav.PutAsync(path, Card("Alice"))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await bobDav.GetAsync(path)).StatusCode);
+        Assert.Empty((await bob.GetFromJsonAsync<JsonElement[]>("/api/contacts"))!);
+        Assert.Equal(HttpStatusCode.OK, (await aliceDav.GetAsync("/dav/events/bday-shared.vcf.ics")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bobDav.GetAsync("/dav/events/bday-shared.vcf.ics")).StatusCode);
+        (await bobDav.PutAsync(path, Card("Bob"))).EnsureSuccessStatusCode();
+        Assert.Contains("Alice", await aliceDav.GetStringAsync(path));
+        Assert.Contains("Bob", await bobDav.GetStringAsync(path));
+        (await alice.DeleteAsync("/api/tokens/" + aliceId)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await aliceDav.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await bobDav.GetAsync(path)).StatusCode);
+    }
+
+    [Fact]
     public async Task UiShell_OpenWithoutSession()
     {
         using var anonymous = new OidcFlowClient(fixture, fixture.Oidc!);
