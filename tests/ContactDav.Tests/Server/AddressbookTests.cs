@@ -60,7 +60,7 @@ public class AddressbookTests : IDisposable
         var collection = Assert.Single(resources, r => r.Href == "/dav/contacts/");
         Assert.True(collection.HasProp("addressbook"), "resourcetype must contain addressbook");
         Assert.NotNull(collection.Prop("displayname"));
-        Assert.NotNull(collection.Prop("getctag"));
+        Assert.Single(collection.Response.Descendants(System.Xml.Linq.XName.Get("getctag", "http://calendarserver.org/ns/")));
         Assert.True(collection.HasProp("supported-report-set"));
 
         var contact = Assert.Single(resources, r => r.Href == "/dav/contacts/a.vcf");

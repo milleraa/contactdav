@@ -69,11 +69,23 @@ public class ContactDatesTests
     }
 
     [Fact]
+    public void Extract_UsesOneStandardDatePerKind()
+    {
+        var dates = ContactDates.Extract(CardOf(
+            "BDAY:1990-05-20", "BDAY:1990-05-21",
+            "item1.X-ABDATE:2001-01-01", $"item1.X-ABLABEL:{ContactDates.AppleAnniversaryLabel}",
+            "ANNIVERSARY:2020-02-02"));
+        Assert.Equal(new DateValue(1990, 5, 20), Assert.Single(dates, d => d.Kind == ContactDateKind.Birthday).Date);
+        Assert.Equal(new DateValue(2020, 2, 2), Assert.Single(dates, d => d.Kind == ContactDateKind.Anniversary).Date);
+    }
+
+    [Fact]
     public void Write_ReplacesAllDatePropertiesAndKeepsOthers()
     {
         var card = CardOf(
             "FN:Иван",
             "BDAY:1990-05-20",
+            "X-ABDATE:2002-01-01",
             "item1.X-ABDATE:2001-01-01",
             "item1.X-ABLABEL:Старая дата",
             "PHOTO:data:image/png;base64,iVBORw0KGgo=");

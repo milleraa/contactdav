@@ -12,14 +12,18 @@
   </ItemGroup>
 
   <!-- Serve the frontend from wwwroot when web/dist has been built. -->
-  <Target Name="CopyFrontendDist" AfterTargets="Build"
-          Condition="Exists('$(MSBuildThisFileDirectory)..\..\web\dist\index.html')">
+  <Target Name="CopyFrontendDist" AfterTargets="Build">
+    <PropertyGroup>
+      <FrontendDist>$(MSBuildThisFileDirectory)../../web/dist</FrontendDist>
+    </PropertyGroup>
     <ItemGroup>
-      <FrontendFiles Include="$(MSBuildThisFileDirectory)..\..\web\dist\**\*" />
+      <FrontendFiles Include="$(FrontendDist)/**/*" Condition="Exists('$(FrontendDist)/index.html')" />
     </ItemGroup>
     <Copy SourceFiles="@(FrontendFiles)"
           DestinationFiles="@(FrontendFiles->'$(MSBuildThisFileDirectory)wwwroot\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true" />
+    <Copy SourceFiles="FrontendNotBuilt.html" DestinationFiles="wwwroot/index.html"
+          Condition="!Exists('$(FrontendDist)/index.html') And !Exists('wwwroot/index.html')" />
   </Target>
 
 </Project>

@@ -46,6 +46,17 @@ public class AuthTests : IDisposable
     }
 
     [Fact]
+    public async Task BasicLogin_WithValidCredentials_RedirectsToUi()
+    {
+        using var client = fixture.CreateClient(new() { AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.Authorization = new("Basic",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes("alex:secret-пароль")));
+        using var response = await client.GetAsync("/auth/login");
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/", response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
     public async Task Healthz_IsPublic()
     {
         Assert.Equal(HttpStatusCode.OK, (await fixture.CreateClient().GetAsync("/healthz")).StatusCode);

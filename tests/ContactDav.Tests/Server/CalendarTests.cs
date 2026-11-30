@@ -42,7 +42,7 @@ public class CalendarTests : IDisposable
         Assert.True(collection.HasProp("calendar"), "resourcetype must contain calendar");
         var comp = collection.Response.Descendants().Single(e => e.Name.LocalName == "comp");
         Assert.Equal("VEVENT", (string?)comp.Attribute("name"));
-        Assert.NotNull(collection.Prop("getctag"));
+        Assert.Single(collection.Response.Descendants(System.Xml.Linq.XName.Get("getctag", "http://calendarserver.org/ns/")));
 
         var bday = Assert.Single(resources, r => r.Href == "/dav/events/bday-a.vcf.ics");
         Assert.NotNull(bday.Prop("getetag"));
@@ -190,7 +190,7 @@ public class CalendarTests : IDisposable
         var weddingHref = wedding.Href;
         var weddingUid = Regex.Match(wedding.Prop("calendar-data")!, @"UID:(\S+)").Groups[1].Value;
 
-        // deleting the first date (Знакомство) — Свадьба must keep its href and UID
+        // Delete the first date; the remaining date must keep its href and UID.
         var etag = put1.Headers.ETag!.ToString();
         var put2 = await client.SendAsync(new HttpRequestMessage(HttpMethod.Put, "/dav/contacts/a.vcf")
         {

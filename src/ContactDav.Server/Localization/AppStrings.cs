@@ -52,6 +52,10 @@ public static class AppStrings
 
     public static string InvalidDateWithoutYear => Ru ? "некорректная дата без года" : "invalid date without year";
 
+    public static string DuplicateStandardDates => Ru
+        ? "Можно указать только один день рождения и одну годовщину"
+        : "Only one birthday and one anniversary can be specified";
+
     public static string UnknownDateKind(string kind) =>
         Ru ? $"неизвестный тип даты: {kind}" : $"unknown date kind: {kind}";
 
@@ -60,6 +64,10 @@ public static class AppStrings
         : "a base64 data URL for a JPEG, PNG, GIF, WebP or AVIF image is expected";
 
     public static string TokenNameRequired => Ru ? "имя токена обязательно" : "token name is required";
+
+    public static string TokenNameInvalid => Ru
+        ? "Имя токена не должно содержать двоеточие или управляющие символы"
+        : "Token names cannot contain a colon or control characters";
 
     public static string TokenNameExists(string name) =>
         Ru ? $"токен с именем «{name}» уже существует" : $"a token named \"{name}\" already exists";

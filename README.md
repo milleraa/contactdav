@@ -4,8 +4,6 @@ Self-hosted contacts server with a web UI, **CardDAV/CalDAV** sync for Android (
 
 Single .NET 10 process serves the JSON API, the DAV endpoints and the built React bundle — no separate nginx, no external database (SQLite).
 
-> The web UI is currently in Russian.
-
 ## Features
 
 - **CardDAV address book** at `/dav/contacts/` with full two-way sync; edits from the phone and from the web UI are merged surgically (unknown properties, photos and notes round-trip untouched)
@@ -145,7 +143,7 @@ deploy/authelia         config for the containerized OIDC test profile
 
 ## Operations notes
 
-- **Backup** = copy the SQLite file (`data/contactdav.db`; volume `/app/data` in the container). `getctag` changes on every modification, so clients pick changes up immediately.
+- **Backup:** stop ContactDav before copying the SQLite file (`data/contactdav.db`; volume `/app/data` in the container), or use SQLite's online backup command.
 - Date-without-year events use year 1904 internally (leap-year compatible) — clients show them on the exact month/day.
 - The derived calendar is read-only by design: dates are edited through the vCard, so there is exactly one source of truth and no sync conflicts between contact and calendar data.
 - Deploy behind TLS (Traefik terminates it here); Basic auth without TLS is not for the internet.

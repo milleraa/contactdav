@@ -29,9 +29,9 @@ public sealed record ContactUpsertDto(
     string? GivenName,
     string? FamilyName,
     string? Organization,
-    PhoneDto[]? Phones,
-    EmailDto[]? Emails,
-    ContactDateDto[]? Dates,
+    PhoneDto?[]? Phones,
+    EmailDto?[]? Emails,
+    ContactDateDto?[]? Dates,
     string? Photo = null);
 
 public sealed record ContactEventDto(

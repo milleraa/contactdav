@@ -58,6 +58,9 @@ public static class ContactDates
     {
         var labels = GroupValues(card, "X-ABLABEL");
         var keys = GroupValues(card, EventKeyProperty);
+        // Prefer the standard anniversary property over the legacy Apple representation.
+        var hasStandardAnniversary = card.Get("ANNIVERSARY").Any(p => DateValue.Parse(p.RawValue) is not null);
+        var seen = new HashSet<ContactDateKind>();
 
         var result = new List<ContactDate>();
         foreach (var p in card.Properties)
@@ -70,7 +73,8 @@ public static class ContactDates
                 var kind = p.Name.Equals("BDAY", StringComparison.OrdinalIgnoreCase)
                     ? ContactDateKind.Birthday
                     : ContactDateKind.Anniversary;
-                result.Add(new ContactDate(kind, null, date));
+                if (seen.Add(kind))
+                    result.Add(new ContactDate(kind, null, date));
             }
             else if (p.Name.Equals("X-ABDATE", StringComparison.OrdinalIgnoreCase))
             {
@@ -79,7 +83,8 @@ public static class ContactDates
                 if (p.Group is not null && labels.TryGetValue(p.Group, out var label) &&
                     label == AppleAnniversaryLabel)
                 {
-                    result.Add(new ContactDate(ContactDateKind.Anniversary, null, date));
+                    if (!hasStandardAnniversary && seen.Add(ContactDateKind.Anniversary))
+                        result.Add(new ContactDate(ContactDateKind.Anniversary, null, date));
                 }
                 else if (p.Group is not null && labels.TryGetValue(p.Group, out var customLabel))
                 {
@@ -107,11 +112,10 @@ public static class ContactDates
         var oldKeys = GroupValues(card, EventKeyProperty);
 
         // remove only the existing DATE groups; X-ABLABEL groups of phones/addresses stay untouched
-        card.RemoveAll(p =>
+        card.RemoveAll(p => p.Name.Equals("X-ABDATE", StringComparison.OrdinalIgnoreCase) ||
             p.Group is not null &&
             oldDateGroups.Contains(p.Group) &&
-            (p.Name.Equals("X-ABDATE", StringComparison.OrdinalIgnoreCase) ||
-             p.Name.Equals("X-ABLABEL", StringComparison.OrdinalIgnoreCase) ||
+            (p.Name.Equals("X-ABLABEL", StringComparison.OrdinalIgnoreCase) ||
              p.Name.Equals(EventKeyProperty, StringComparison.OrdinalIgnoreCase)));
         card.Remove("BDAY");
         card.Remove("ANNIVERSARY");

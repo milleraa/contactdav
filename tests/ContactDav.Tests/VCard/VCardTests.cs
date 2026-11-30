@@ -125,6 +125,18 @@ public class VCardParseTests
     }
 
     [Fact]
+    public void Serialize_FoldsWithoutSplittingUnicodeScalarsOrExceedingByteLimit()
+    {
+        var displayName = new string('a', 66) + "\U0001F600" + new string('b', 70) + "\u0430";
+        var card = new VCard();
+        card.Set("FN", displayName);
+        var utf8 = new System.Text.UTF8Encoding(false, true);
+        var wireText = utf8.GetString(utf8.GetBytes(card.Serialize()));
+        Assert.All(wireText.Split("\r\n"), line => Assert.InRange(utf8.GetByteCount(line), 0, 75));
+        Assert.Equal(displayName, VCard.Parse(wireText).TextOf("FN"));
+    }
+
+    [Fact]
     public void Serialize_EscapesSpecialCharacters()
     {
         var vcard = VCard.Parse(

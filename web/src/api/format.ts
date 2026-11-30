@@ -1,7 +1,7 @@
 // Pure formatting helpers (unit-tested). No React, no I/O.
 import type { Locale } from "../i18n";
 
-/** Russian month names in genitive case: "января", "февраля", ... */
+/** Russian month names in genitive case. */
 const MONTHS_GENITIVE = [
   "января",
   "февраля",
@@ -17,7 +17,7 @@ const MONTHS_GENITIVE = [
   "декабря",
 ];
 
-/** Capitalized Russian months in nominative case: "Январь", "Февраль", ... */
+/** Capitalized Russian month names in nominative case. */
 const MONTHS_NOMINATIVE = [
   "Январь",
   "Февраль",
@@ -65,8 +65,7 @@ const MONTHS_EN_SHORT = [
 
 /**
  * Format a partial date:
- * - ru with year:    "20 мая 1990 г."
- * - ru without year: "20 мая"
+ * - ru: day, genitive month, optional year with a localized suffix
  * - en with year:    "May 20, 1990"
  * - en without year: "May 20"
  */
@@ -120,7 +119,7 @@ export function daysUntil(month: number, day: number, today: Date): number {
   return Math.round((target.getTime() - todayMidnight.getTime()) / 86400000);
 }
 
-/** Initials for an avatar: first letters of up to two words. "Иван Петров" -> "ИП". */
+/** Initials for an avatar: first letters of up to two words. */
 export function initials(name: string): string {
   const parts = name
     .trim()
@@ -149,7 +148,7 @@ export function formatDateTime(d: Date, locale: Locale = "ru"): string {
   return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** Month name for group headers: "Декабрь" (ru) / "December" (en). */
+/** Localized month name for group headers. */
 export function monthName(month: number, locale: Locale = "ru"): string {
   if (locale === "en") return MONTHS_EN[month - 1] ?? "";
   return MONTHS_NOMINATIVE[month - 1] ?? "";

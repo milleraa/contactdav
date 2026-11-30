@@ -39,7 +39,7 @@ test("creating a contact with dates: appears in the list and the dates calendar"
 
     // wedding anniversary: January 20, year unknown (default)
     await page.getByRole("button", { name: "Добавить" }).last().click();
-    // phones also have a «Тип» select — match by the selected date value
+    // Phones also have a Type select; match the selected date value.
     await page.getByRole("combobox", { name: /Тип День рождения/ }).nth(1).click();
     await page.getByRole("option", { name: "Другое" }).click();
     await page.getByLabel("Название", { exact: true }).fill("Свадьба");

@@ -25,6 +25,19 @@ public sealed class BasicAuthMiddleware(RequestDelegate next)
         IConfiguration config,
         IAppTokenStore tokens)
     {
+        if ((ctx.Request.Path == "/auth/login" || ctx.Request.Path == "/auth/login/") &&
+            string.IsNullOrEmpty(config["Oidc:Authority"]))
+        {
+            var username = config["Auth:Username"];
+            var password = config["Auth:Password"];
+            var configured = !string.IsNullOrEmpty(username) && !string.IsNullOrEmpty(password);
+            if (ValidBasic(ctx, configured, username, password, tokens, out _))
+                ctx.Response.Redirect("/");
+            else
+                Challenge(ctx);
+            return;
+        }
+
         if (ctx.Request.Path.StartsWithSegments("/healthz") || ctx.Request.Path.StartsWithSegments("/auth"))
         {
             await next(ctx);

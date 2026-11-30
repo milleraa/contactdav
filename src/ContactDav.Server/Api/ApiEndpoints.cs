@@ -109,7 +109,7 @@ public static class ApiEndpoints
             if (!MatchesVersion(req, existing))
                 return Results.StatusCode(412);
 
-            var body = await req.ReadFromJsonAsync<PhotoDto>();
+            var body = await ReadBodyAsync<PhotoDto>(req);
             if (body?.Photo is null || ParseDataUrl(body.Photo) is null)
                 return Results.BadRequest(new { error = AppStrings.PhotoDataUrlExpected });
 
@@ -183,9 +183,11 @@ public static class ApiEndpoints
             if (ForbiddenForToken(ctx))
                 return Results.Json(new { error = AppStrings.TokenManagementForbidden }, statusCode: 403);
 
-            var body = await req.ReadFromJsonAsync<TokenNameDto>();
+            var body = await ReadBodyAsync<TokenNameDto>(req);
             if (body is null || string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest(new { error = AppStrings.TokenNameRequired });
+            if (body.Name.Contains(':') || body.Name.Any(char.IsControl))
+                return Results.BadRequest(new { error = AppStrings.TokenNameInvalid });
 
             try
             {
@@ -248,11 +250,15 @@ public static class ApiEndpoints
             throw new ValidationException(AppStrings.PhotoDataUrlExpected);
     }
 
-    static async Task<ContactUpsertDto?> ReadUpsertAsync(HttpRequest req)
+    static Task<ContactUpsertDto?> ReadUpsertAsync(HttpRequest req) => ReadBodyAsync<ContactUpsertDto>(req);
+
+    static async Task<T?> ReadBodyAsync<T>(HttpRequest req) where T : class
     {
+        if (!req.HasJsonContentType())
+            return null;
         try
         {
-            return await req.ReadFromJsonAsync<ContactUpsertDto>();
+            return await req.ReadFromJsonAsync<T>();
         }
         catch (System.Text.Json.JsonException)
         {

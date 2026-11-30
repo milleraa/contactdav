@@ -73,29 +73,43 @@ public static class ContactMapper
         if (upsert.Phones is not null)
         {
             card.Remove("TEL");
-            foreach (var phone in upsert.Phones)
+            foreach (var entry in upsert.Phones)
+            {
+                var phone = entry ?? throw new ValidationException(AppStrings.InvalidRequestBody);
                 if (!string.IsNullOrWhiteSpace(phone.Value))
                     card.AddText("TEL", null, phone.Value, ("TYPE", CanonPhoneLabel(phone.Label)));
+            }
         }
 
         if (upsert.Emails is not null)
         {
             card.Remove("EMAIL");
-            foreach (var email in upsert.Emails)
+            foreach (var entry in upsert.Emails)
+            {
+                var email = entry ?? throw new ValidationException(AppStrings.InvalidRequestBody);
                 if (!string.IsNullOrWhiteSpace(email.Value))
                     card.AddText("EMAIL", null, email.Value, ("TYPE", CanonPhoneLabel(email.Label)));
+            }
         }
 
         if (upsert.Dates is not null)
-            ContactDates.Write(card, [.. upsert.Dates.Select(ToContactDate)]);
+        {
+            var dates = upsert.Dates.Select(ToContactDate).ToArray();
+            if (dates.Count(d => d.Kind == ContactDateKind.Birthday) > 1 ||
+                dates.Count(d => d.Kind == ContactDateKind.Anniversary) > 1)
+                throw new ValidationException(AppStrings.DuplicateStandardDates);
+            ContactDates.Write(card, dates);
+        }
 
         card.Set("REV", DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"));
     }
 
     // --- dates ---
 
-    static ContactDate ToContactDate(ContactDateDto dto)
+    static ContactDate ToContactDate(ContactDateDto? dto)
     {
+        if (dto?.Date is null)
+            throw new ValidationException(AppStrings.InvalidDate);
         var kind = dto.Kind switch
         {
             "birthday" => ContactDateKind.Birthday,

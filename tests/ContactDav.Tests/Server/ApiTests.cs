@@ -76,6 +76,27 @@ public class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateToken_RejectsNamesThatCannotBeBasicUsernames()
+    {
+        using var response = await fixture.CreateClient().PostAsJsonAsync("/api/tokens", new { name = "Phone: Pixel" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("\"phones\":[null]")]
+    [InlineData("\"emails\":[null]")]
+    [InlineData("\"dates\":[null]")]
+    [InlineData("\"dates\":[{\"kind\":\"birthday\",\"date\":null}]")]
+    [InlineData("\"dates\":[{\"kind\":\"birthday\",\"date\":{\"month\":1,\"day\":1}},{\"kind\":\"birthday\",\"date\":{\"month\":1,\"day\":2}}]")]
+    public async Task Post_InvalidNestedFields_ReturnsBadRequest(string fields)
+    {
+        using var content = new StringContent($"{{\"displayName\":\"Example\",{fields}}}",
+            System.Text.Encoding.UTF8, "application/json");
+        using var response = await fixture.CreateClient().PostAsync("/api/contacts", content);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Get_List_WithSearch()
     {
         var client = fixture.CreateClient();

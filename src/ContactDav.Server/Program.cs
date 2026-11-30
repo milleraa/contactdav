@@ -72,19 +72,11 @@ app.MapGet("/auth/status", (HttpContext ctx) => Results.Json(new
     locale = AppStrings.LocaleCode,
 }));
 
-app.MapGet("/auth/login", async (HttpContext ctx, IConfiguration config) =>
+app.MapGet("/auth/login", async (HttpContext ctx) =>
 {
     if (ctx.User.Identity?.IsAuthenticated == true)
     {
         ctx.Response.Redirect("/");
-        return;
-    }
-
-    if (string.IsNullOrEmpty(config["Oidc:Authority"]))
-    {
-        // without OIDC the browser falls back to a Basic dialog
-        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        ctx.Response.Headers.WWWAuthenticate = "Basic realm=\"ContactDav\", charset=\"UTF-8\"";
         return;
     }
 

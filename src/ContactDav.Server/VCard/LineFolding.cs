@@ -14,30 +14,30 @@ public static class LineFolding
         var start = 0;
         var octets = 0;
         var first = true;
-        for (var i = 0; i < line.Length; i++)
+        for (var i = 0; i < line.Length;)
         {
-            var c = line[i];
-            // byte cost: surrogate pairs count once as 4 octets
-            var cost = char.IsHighSurrogate(c) ? 4 : Encoding.UTF8.GetByteCount([c]);
-            if (octets + cost > 74 || i == line.Length - 1)
+            var width = i + 1 < line.Length && char.IsSurrogatePair(line[i], line[i + 1]) ? 2 : 1;
+            var cost = Encoding.UTF8.GetByteCount(line.AsSpan(i, width));
+            if (octets + cost > (first ? 75 : 74))
             {
-                var cutEnd = i == line.Length - 1 ? line.Length : i;
-                // never cut between a backslash and the character it escapes
-                while (cutEnd > start && IsEscapedAt(line, cutEnd))
-                    cutEnd--;
-                if (cutEnd == start) cutEnd = Math.Min(start + 1, line.Length);
-                if (!first)
-                    sb.Append(' ');
+                var cut = IsEscapedAt(line, i) ? i - 1 : i;
+                AppendSegment(sb, line, start, cut, first);
                 first = false;
-                sb.Append(line[start..cutEnd]).Append("\r\n");
-                start = cutEnd;
+                start = i = cut;
                 octets = 0;
-                // re-process current char at new segment start
-                i = start - 1;
                 continue;
             }
             octets += cost;
+            i += width;
         }
+        AppendSegment(sb, line, start, line.Length, first);
+    }
+
+    static void AppendSegment(StringBuilder sb, string line, int start, int end, bool first)
+    {
+        if (!first)
+            sb.Append(' ');
+        sb.Append(line.AsSpan(start, end - start)).Append("\r\n");
     }
 
     static bool IsEscapedAt(string line, int pos)

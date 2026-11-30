@@ -49,14 +49,14 @@ test("mobile viewport (390×844): list and creation form work", async ({ page })
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // create a contact from the mobile form: «Сохранить» stays reachable (sticky bar)
+    // The sticky action bar keeps Save reachable on mobile.
     await page.getByRole("button", { name: "Новый контакт" }).click();
     await page.getByLabel("Отображаемое имя *").fill("Мобильный Тест");
     await page.getByRole("button", { name: "Сохранить" }).click();
     await page.waitForURL(/\/contacts\/.+\.vcf/);
     await expect(page.getByLabel("Отображаемое имя *")).toHaveValue("Мобильный Тест");
 
-    // назад и на страницу «Даты»
+    // Return to the contact list and open the Dates page.
     await page.getByRole("button", { name: "Назад" }).click();
     await page.getByRole("button", { name: "Даты" }).click();
     await expect(page.getByText("Ближайшие 90 дней: важных дат нет")).toBeVisible();

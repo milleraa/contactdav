@@ -12,7 +12,8 @@ public sealed class Multistatus
         sb.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>")
           .Append("<D:multistatus xmlns:D=\"DAV:\"")
           .Append(" xmlns:C=\"urn:ietf:params:xml:ns:carddav\"")
-          .Append(" xmlns:K=\"urn:ietf:params:xml:ns:caldav\">");
+          .Append(" xmlns:K=\"urn:ietf:params:xml:ns:caldav\"")
+          .Append(" xmlns:CS=\"http://calendarserver.org/ns/\">");
 
     public Multistatus Add(string href, string propXml)
     {
@@ -47,7 +48,7 @@ public static class DavXml
         $"""
         <D:resourcetype><D:collection/><C:addressbook/></D:resourcetype>
         <D:displayname>{WebUtility.HtmlEncode(Localization.AppStrings.ContactsDisplayName)}</D:displayname>
-        <C:getctag>{WebUtility.HtmlEncode(ctag)}</C:getctag>
+        <CS:getctag>{WebUtility.HtmlEncode(ctag)}</CS:getctag>
         <D:supported-report-set>
         <D:supported-report><D:report><C:addressbook-query/></D:report></D:supported-report>
         <D:supported-report><D:report><C:addressbook-multiget/></D:report></D:supported-report>
@@ -59,7 +60,7 @@ public static class DavXml
         $"""
         <D:resourcetype><D:collection/><K:calendar/></D:resourcetype>
         <D:displayname>{WebUtility.HtmlEncode(Localization.AppStrings.EventsDisplayName)}</D:displayname>
-        <K:getctag>{WebUtility.HtmlEncode(ctag)}</K:getctag>
+        <CS:getctag>{WebUtility.HtmlEncode(ctag)}</CS:getctag>
         <K:supported-calendar-component-set><K:comp name="VEVENT"/></K:supported-calendar-component-set>
         <D:supported-report-set>
         <D:supported-report><D:report><K:calendar-query/></D:report></D:supported-report>
