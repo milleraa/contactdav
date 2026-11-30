@@ -21,7 +21,7 @@ services:
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
       # Let's Encrypt
-      - --certificatesresolvers.le.acme.email=${ACME_EMAIL:?задайте ACME_EMAIL}
+      - --certificatesresolvers.le.acme.email=${ACME_EMAIL:?set ACME_EMAIL}
       - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
       - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
     ports:
@@ -49,7 +49,7 @@ services:
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
     labels:
       - traefik.enable=true
-      - traefik.http.routers.contactdav.rule=Host(`${DOMAIN:?задайте DOMAIN}`)
+      - traefik.http.routers.contactdav.rule=Host(`${DOMAIN:?set DOMAIN}`)
       - traefik.http.routers.contactdav.entrypoints=websecure
       - traefik.http.routers.contactdav.tls.certresolver=le
       - traefik.http.services.contactdav.loadbalancer.server.port=8080

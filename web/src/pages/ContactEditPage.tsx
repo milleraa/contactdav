@@ -30,12 +30,11 @@ import LanguageSwitch from "../LanguageSwitch";
 import ThemeToggle from "../ThemeToggle";
 import UserMenu from "../UserMenu";
 import {
+  ApiError,
   createContact,
   deleteContact,
-  deletePhoto,
   getContact,
   updateContact,
-  uploadPhoto,
   type ContactSummary,
   type DateKind,
   type PhoneLabel,
@@ -191,21 +190,15 @@ export default function ContactEditPage() {
           label: d.kind === "custom" ? d.label.trim() || t("dateKind.custom") : null,
           date: { year: d.year, month: d.month, day: d.day },
         })),
+        photo: photoAction.type === "upload" ? photoAction.dataUrl : photoAction.type === "remove" ? "" : undefined,
       };
       const saved = isNew
         ? await createContact(body)
-        : await updateContact(id!, body);
-      // Photo changes are applied right after the contact itself is saved.
-      if (photoAction.type === "upload") {
-        await uploadPhoto(saved.id, photoAction.dataUrl);
-      } else if (photoAction.type === "remove") {
-        await deletePhoto(saved.id);
-      }
+        : await updateContact(id!, body, contact.etag);
       if (isNew) {
         navigate(`/contacts/${encodeURIComponent(saved.id)}`, { replace: true });
       } else {
-        // Re-fetch so the form reflects what the server now stores.
-        const fresh = await getContact(saved.id);
+        const fresh = saved;
         setContact(fresh);
         setPhones(fresh.phones.map((p) => ({ label: p.label, value: p.value })));
         setEmails(fresh.emails.map((e) => ({ label: e.label, value: e.value })));
@@ -221,7 +214,7 @@ export default function ContactEditPage() {
         setPhotoAction({ type: "none" });
       }
     } catch (e: unknown) {
-      setSaveError(e instanceof Error ? e.message : t("contact.edit.saveError"));
+      setSaveError(editError(e, t, "contact.edit.saveError"));
     } finally {
       setSaving(false);
     }
@@ -231,10 +224,10 @@ export default function ContactEditPage() {
     if (isNew || !contact) return;
     setConfirmDelete(false);
     try {
-      await deleteContact(id!);
+      await deleteContact(id!, contact.etag);
       navigate("/", { replace: true });
     } catch (e: unknown) {
-      setSaveError(e instanceof Error ? e.message : t("contact.edit.deleteError"));
+      setSaveError(editError(e, t, "contact.edit.deleteError"));
     }
   }
 
@@ -320,6 +313,7 @@ export default function ContactEditPage() {
               <Button variant="outlined" component="label">
                 {t("contact.edit.photo.upload")}
                 <input
+                  ref={fileInput}
                   type="file"
                   accept="image/*"
                   hidden
@@ -439,6 +433,11 @@ export default function ContactEditPage() {
       </Dialog>
     </Box>
   );
+}
+
+function editError(error: unknown, t: TranslateFn, fallback: string): string {
+  if (error instanceof ApiError && error.status === 412) return t("contact.edit.conflict");
+  return error instanceof Error ? error.message : t(fallback);
 }
 
 function EntryEditor({

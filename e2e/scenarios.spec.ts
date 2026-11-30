@@ -93,8 +93,9 @@ test("editing: name and birthday update, the calendar follows", async ({ page, r
     // rename + move the birthday to December 25
     await page.getByLabel("Отображаемое имя *").fill("Борис Панин");
     await page.getByLabel("День", { exact: true }).first().fill("25");
+    const saved = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname.startsWith("/api/contacts/"));
     await page.getByRole("button", { name: "Сохранить" }).click();
-    await expect(page.getByLabel("Отображаемое имя *")).toHaveValue("Борис Панин");
+    expect((await saved).status()).toBe(200);
 
     await page.goto("/#/");
     await expect(page.getByText("Борис Панин")).toBeVisible();
@@ -107,8 +108,25 @@ test("editing: name and birthday update, the calendar follows", async ({ page, r
     await expect(page.getByText("исполняется 46")).toBeVisible(); // age from the birth year
 });
 
+test("saving a stale contact preserves the draft and the newer server version", async ({ page, request }) => {
+    const { id } = await createContact(request, { displayName: "Original" });
+    const path = `/api/contacts/${encodeURIComponent(id)}`;
+    await page.goto(`/#/contacts/${encodeURIComponent(id)}`);
+    const name = page.getByLabel("Отображаемое имя *");
+    await expect(name).toHaveValue("Original");
+    await name.fill("Browser draft");
+
+    expect((await request.put(path, { data: { displayName: "Newer server version" } })).status()).toBe(200);
+    await page.getByRole("button", { name: "Сохранить" }).click();
+
+    await expect(page.getByRole("alert")).toContainText("Контакт изменился");
+    await expect(name).toHaveValue("Browser draft");
+    expect(await (await request.get(path)).json()).toMatchObject({ displayName: "Newer server version" });
+});
+
 test("deletion: the contact disappears from the list and the calendar", async ({ page, request }) => {
-    await createContact(request, {
+    await page.clock.install({ time: new Date("2026-11-30T10:00:00Z") });
+    const { id } = await createContact(request, {
         displayName: "Зина Ветрова",
         dates: [{ kind: "birthday", label: null, date: { year: 1992, month: 12, day: 8 } }],
     });
@@ -122,8 +140,13 @@ test("deletion: the contact disappears from the list and the calendar", async ({
     await expect(dialog.getByText("Удалить контакт?")).toBeVisible();
     await dialog.getByRole("button", { name: "Удалить", exact: true }).click();
 
-    await expect(page.getByText("Зина Ветрова")).not.toBeVisible();
+    await expect(page).toHaveURL(/\/#\/$/);
+    expect((await request.get(`/api/contacts/${encodeURIComponent(id)}`)).status()).toBe(404);
+    await expect(page.getByText("Зина Ветрова", { exact: true })).not.toBeVisible();
 
+    const events = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/events");
     await page.goto("/#/events");
-    await expect(page.getByText("Зина Ветрова")).not.toBeVisible();
+    const response = await events;
+    expect(response.ok()).toBe(true);
+    expect(await response.json()).not.toContainEqual(expect.objectContaining({ contactId: id }));
 });

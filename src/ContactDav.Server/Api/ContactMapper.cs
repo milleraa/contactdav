@@ -112,7 +112,7 @@ public static class ContactMapper
             throw new ValidationException(AppStrings.InvalidDateWithoutYear);
 
         var label = kind == ContactDateKind.Custom
-            ? (string.IsNullOrWhiteSpace(dto.Label) ? "Другое" : dto.Label)
+            ? (string.IsNullOrWhiteSpace(dto.Label) ? AppStrings.DefaultCustomDateLabel : dto.Label)
             : null;
         return new ContactDate(kind, label, new DateValue(dto.Date.Year, dto.Date.Month, dto.Date.Day));
     }

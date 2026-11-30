@@ -1,4 +1,5 @@
 using ContactDav.Server.Dates;
+using ContactDav.Server.Dav;
 using ContactDav.Server.Localization;
 using ContactDav.Server.Storage;
 using ContactDav.Server.VCards;
@@ -36,6 +37,7 @@ public static class ApiEndpoints
             try
             {
                 card = ContactMapper.Build(upsert);
+                ApplyPhoto(card, upsert.Photo);
             }
             catch (ValidationException e)
             {
@@ -52,6 +54,8 @@ public static class ApiEndpoints
             var existing = store.Get(id);
             if (existing is null)
                 return Results.NotFound();
+            if (!MatchesVersion(req, existing))
+                return Results.StatusCode(412);
 
             var upsert = await ReadUpsertAsync(req);
             if (upsert is null)
@@ -63,28 +67,38 @@ public static class ApiEndpoints
             try
             {
                 ContactMapper.Apply(card, upsert);
+                ApplyPhoto(card, upsert.Photo);
             }
             catch (ValidationException e)
             {
                 return Results.BadRequest(new { error = e.Message });
             }
 
-            var stored = store.Upsert(id, card.Serialize());
-            return Results.Ok(ContactMapper.ToSummary(stored));
+            var stored = store.CompareAndSwap(id, card.Serialize(), existing.ETag);
+            return stored is null ? Results.StatusCode(412) : Results.Ok(ContactMapper.ToSummary(stored));
         });
 
-        app.MapDelete("/api/contacts/{id}", (string id, IContactStore store) =>
-            store.Delete(id) ? Results.NoContent() : Results.NotFound());
+        app.MapDelete("/api/contacts/{id}", (string id, HttpRequest req, IContactStore store) =>
+        {
+            if (req.Headers.IfMatch.Count == 0)
+                return store.Delete(id) ? Results.NoContent() : Results.NotFound();
+
+            var existing = store.Get(id);
+            return existing is not null && MatchesVersion(req, existing) && store.DeleteIfMatch(id, existing.ETag)
+                ? Results.NoContent() : Results.StatusCode(412);
+        });
 
         // --- photo ---
 
-        app.MapGet("/api/contacts/{id}/photo", (string id, IContactStore store) =>
+        app.MapGet("/api/contacts/{id}/photo", (string id, HttpContext ctx, IContactStore store) =>
         {
             var photo = store.Get(id)?.VCard.GetFirst("PHOTO");
             var data = ParseDataUrl(photo?.RawValue);
-            return data is null
-                ? Results.NotFound()
-                : Results.File(data.Value.bytes, data.Value.mediaType);
+            if (data is null)
+                return Results.NotFound();
+
+            ctx.Response.Headers.XContentTypeOptions = "nosniff";
+            return Results.File(data.Value.bytes, data.Value.mediaType);
         });
 
         app.MapPut("/api/contacts/{id}/photo", async (string id, HttpRequest req, IContactStore store) =>
@@ -92,6 +106,8 @@ public static class ApiEndpoints
             var existing = store.Get(id);
             if (existing is null)
                 return Results.NotFound();
+            if (!MatchesVersion(req, existing))
+                return Results.StatusCode(412);
 
             var body = await req.ReadFromJsonAsync<PhotoDto>();
             if (body?.Photo is null || ParseDataUrl(body.Photo) is null)
@@ -100,21 +116,23 @@ public static class ApiEndpoints
             var card = existing.VCard;
             card.Set("PHOTO", body.Photo);
             BumpRev(card);
-            store.Upsert(id, card.Serialize());
-            return Results.NoContent();
+            return store.CompareAndSwap(id, card.Serialize(), existing.ETag) is null
+                ? Results.StatusCode(412) : Results.NoContent();
         });
 
-        app.MapDelete("/api/contacts/{id}/photo", (string id, IContactStore store) =>
+        app.MapDelete("/api/contacts/{id}/photo", (string id, HttpRequest req, IContactStore store) =>
         {
             var existing = store.Get(id);
             if (existing is null)
                 return Results.NotFound();
+            if (!MatchesVersion(req, existing))
+                return Results.StatusCode(412);
 
             var card = existing.VCard;
             card.Remove("PHOTO");
             BumpRev(card);
-            store.Upsert(id, card.Serialize());
-            return Results.NoContent();
+            return store.CompareAndSwap(id, card.Serialize(), existing.ETag) is null
+                ? Results.StatusCode(412) : Results.NoContent();
         });
 
         // --- events ---
@@ -149,8 +167,9 @@ public static class ApiEndpoints
         // an open Development install. A leaked app token must not be able to mint
         // or revoke other tokens.
 
-        app.MapGet("/api/tokens", (HttpContext ctx, IAppTokenStore tokens) => Results.Ok(
-            tokens.List().Select(t => new
+        app.MapGet("/api/tokens", (HttpContext ctx, IAppTokenStore tokens) => ForbiddenForToken(ctx)
+            ? Results.Json(new { error = AppStrings.TokenManagementForbidden }, statusCode: 403)
+            : Results.Ok(tokens.List().Select(t => new
             {
                 t.Id,
                 t.Name,
@@ -202,6 +221,10 @@ public static class ApiEndpoints
     static bool ForbiddenForToken(HttpContext ctx) =>
         string.Equals(ctx.Items["AuthSource"] as string, "token", StringComparison.OrdinalIgnoreCase);
 
+    static bool MatchesVersion(HttpRequest request, StoredContact contact) =>
+        request.Headers.IfMatch.Count == 0 || request.GetTypedHeaders().IfMatch.Any(tag =>
+            !tag.IsWeak && (tag.Tag == "*" || tag.Tag == ETags.Quoted(contact.ETag)));
+
     static string KindName(ContactDateKind kind) => kind switch
     {
         ContactDateKind.Birthday => "birthday",
@@ -211,6 +234,19 @@ public static class ApiEndpoints
 
     static void BumpRev(VCard card) =>
         card.Set("REV", DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"));
+
+    // null leaves the photo intact; an empty string removes it.
+    static void ApplyPhoto(VCard card, string? photo)
+    {
+        if (photo is null)
+            return;
+        if (photo.Length == 0)
+            card.Remove("PHOTO");
+        else if (ParseDataUrl(photo) is not null)
+            card.Set("PHOTO", photo);
+        else
+            throw new ValidationException(AppStrings.PhotoDataUrlExpected);
+    }
 
     static async Task<ContactUpsertDto?> ReadUpsertAsync(HttpRequest req)
     {
@@ -243,8 +279,8 @@ public static class ApiEndpoints
         var comma = value.IndexOf(',');
         if (comma < 0 || semicolon < 0 || semicolon > comma)
             return null;
-        var mediaType = value["data:".Length..semicolon];
-        if (!mediaType.StartsWith("image/") ||
+        var mediaType = value["data:".Length..semicolon].ToLowerInvariant();
+        if (mediaType is not ("image/jpeg" or "image/png" or "image/gif" or "image/webp" or "image/avif") ||
             !value[(semicolon + 1)..comma].Equals("base64", StringComparison.OrdinalIgnoreCase))
             return null;
         try

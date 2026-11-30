@@ -19,7 +19,7 @@ Single .NET 10 process serves the JSON API, the DAV endpoints and the built Reac
 - **Auth**
   - browser: OpenID Connect (any compliant provider — PocketId, Authelia, Keycloak, …) or Basic
   - DAV clients: named **app tokens** created/revoked in the UI (DAV clients cannot do browser OIDC flows); DAVx⁵ OSE has no generic OIDC login, KOrganizer has none at all — this is why tokens exist
-- **Lost-update protection** on CardDAV `PUT` (`If-Match` required, `412` otherwise)
+- **Lost-update protection** for CardDAV updates and web editor saves and deletes. The web editor sends `If-Match` and keeps the draft on a `412` conflict.
 - One container behind Traefik with Let's Encrypt
 
 ## Quick start
@@ -93,7 +93,7 @@ Discovery is served directly from `/.well-known/carddav|caldav` (a `PROPFIND` th
 
 - A fresh install is **closed in Production**: without a configured password, OIDC or a token, `/dav` and `/api` answer `401` (the UI shell stays public so the SPA can render its login state). The anonymous "open" mode exists only in Development or with `Auth:AllowAnonymous=true`.
 - Token secrets are shown **once** at creation and stored as SHA-256; `last used` is tracked per token.
-- App tokens carry **data access only** — minting and revoking tokens requires the owner (an OIDC session or the configured Basic admin), so a leaked token cannot escalate.
+- App tokens carry **data access only** — listing, minting and revoking tokens requires the owner (an OIDC session or the configured Basic admin).
 - ID tokens are validated: signature via JWKS, `iss`/`aud`/`exp`, PKCE on the code flow. Behind Traefik the callback follows `X-Forwarded-Proto` (`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, preset in the compose file).
 
 ## Screenshots

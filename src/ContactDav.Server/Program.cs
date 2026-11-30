@@ -6,7 +6,6 @@ using ContactDav.Server.Localization;
 using ContactDav.Server.Storage;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
-using Microsoft.AspNetCore.Http; // ChallengeAsync/SignInAsync extensions via HttpExtensions? no: they live in AuthenticationHttpContextExtensions (namespace Microsoft.AspNetCore.Authentication)
 using Microsoft.AspNetCore.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);

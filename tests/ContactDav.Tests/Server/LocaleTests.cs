@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using ContactDav.Tests.Server;
 using Xunit;
@@ -65,6 +66,20 @@ public class LocaleTests : IDisposable
             Regex.IsMatch(r.Href, @"^/dav/events/custom-cd.{10}-a\.vcf\.ics$")).Href;
         var custom = await client.GetAsync(customHref);
         Assert.Contains("SUMMARY:Wedding: John Doe", await custom.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task CustomDateWithoutLabel_UsesServerLocale()
+    {
+        var client = fixture.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/contacts", new
+        {
+            displayName = "John Doe",
+            dates = new[] { new { kind = "custom", date = new { month = 5, day = 20 } } },
+        });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var contact = await response.Content.ReadFromJsonAsync<ContactDav.Server.Api.ContactSummaryDto>();
+        Assert.Equal("Other", Assert.Single(contact!.Dates).Label);
     }
 
     [Fact]

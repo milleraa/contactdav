@@ -38,6 +38,8 @@ public static class AppStrings
 
     public static string AnniversarySummary(string name) => Ru ? $"Годовщина: {name}" : $"Anniversary: {name}";
 
+    public static string DefaultCustomDateLabel => Ru ? "Другое" : "Other";
+
     // --- API messages ---
 
     public static string DisplayNameRequired => Ru ? "displayName обязателен" : "displayName is required";
@@ -54,8 +56,8 @@ public static class AppStrings
         Ru ? $"неизвестный тип даты: {kind}" : $"unknown date kind: {kind}";
 
     public static string PhotoDataUrlExpected => Ru
-        ? "ожидается data:image/...;base64 URL"
-        : "a data:image/...;base64 URL is expected";
+        ? "ожидается изображение JPEG, PNG, GIF, WebP или AVIF в формате data URL с base64"
+        : "a base64 data URL for a JPEG, PNG, GIF, WebP or AVIF image is expected";
 
     public static string TokenNameRequired => Ru ? "имя токена обязательно" : "token name is required";
 

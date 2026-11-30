@@ -107,22 +107,25 @@ public class CalendarTests : IDisposable
         Assert.Contains("RRULE:FREQ=YEARLY", bday.Prop("calendar-data"));
     }
 
-    [Fact]
-    public async Task Report_CalendarMultiget_ReturnsData()
+    [Theory]
+    [InlineData("/dav/events/bday-a.vcf.ics")]
+    [InlineData("http://localhost/dav/events/bday-a.vcf.ics")]
+    public async Task Report_CalendarMultiget_ReturnsData(string href)
     {
         var client = fixture.CreateClient();
         await PutCardAsync(client);
 
         var body =
-            """
+            $"""
             <C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
              <D:prop><D:getetag/><C:calendar-data/></D:prop>
-             <D:href>/dav/events/bday-a.vcf.ics</D:href>
+             <D:href>{href}</D:href>
             </C:calendar-multiget>
             """;
         var response = await client.ReportAsync("/dav/events/", body);
         Assert.Equal(HttpStatusCode.MultiStatus, response.StatusCode);
         var bday = Assert.Single(DavTestXml.Multistatus(response));
+        Assert.Equal(href, bday.Href);
         Assert.Contains("UID:bday-uid-a@contactdav", bday.Prop("calendar-data"));
     }
 

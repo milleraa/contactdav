@@ -107,6 +107,15 @@ public class EventGenerationTests
     }
 
     [Fact]
+    public void OccursInRange_OpenEndedWindowSkipsNonLeapCentury()
+    {
+        var e = BirthdayCalendar.EventsFor("a.vcf", "u", "Name", [new(ContactDateKind.Birthday, null, new(2096, 2, 29))])[0];
+        var from = new DateOnly(2096, 3, 1);
+        Assert.False(BirthdayCalendar.OccursInRange(e, from, new DateOnly(2104, 2, 28)));
+        Assert.True(BirthdayCalendar.OccursInRange(e, from, DateOnly.MaxValue));
+    }
+
+    [Fact]
     public void OccursInRange_WindowSpanningNewYear()
     {
         var e = BirthdayCalendar.EventsFor("a.vcf", "u", "Имя", [new(ContactDateKind.Birthday, null, new(1990, 1, 15))])[0];

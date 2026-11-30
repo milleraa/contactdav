@@ -93,13 +93,14 @@ describe("createContact", () => {
 describe("updateContact", () => {
   it("PUTs a JSON body to /api/contacts/{id}", async () => {
     mockFetchOnce({ id: "uid123.vcf" });
-    await updateContact("uid123.vcf", { displayName: "Новое имя", organization: null });
+    await updateContact("uid123.vcf", { displayName: "Новое имя", organization: null }, '"abc"');
     const [url, init] = (fetch as ReturnType<typeof vi.fn>).mock.calls[0] as [
       string,
       RequestInit | undefined,
     ];
     expect(url).toBe("/api/contacts/uid123.vcf");
     expect(init?.method).toBe("PUT");
+    expect(new Headers(init?.headers).get("If-Match")).toBe('"abc"');
     const body = JSON.parse(init?.body as string) as Record<string, unknown>;
     expect(body["displayName"]).toBe("Новое имя");
     expect(body["organization"]).toBeNull();
@@ -109,7 +110,7 @@ describe("updateContact", () => {
 
   it("url-encodes ids with special characters", async () => {
     mockFetchOnce({ id: "a b.vcf" });
-    await updateContact("a b.vcf", { displayName: "x" });
+    await updateContact("a b.vcf", { displayName: "x" }, '"abc"');
     expect((fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toBe(
       "/api/contacts/a%20b.vcf",
     );
@@ -119,13 +120,14 @@ describe("updateContact", () => {
 describe("delete endpoints", () => {
   it("DELETEs the contact", async () => {
     mockFetchOnce(undefined, true, 204);
-    await deleteContact("uid123.vcf");
+    await deleteContact("uid123.vcf", '"abc"');
     const [url, init] = (fetch as ReturnType<typeof vi.fn>).mock.calls[0] as [
       string,
       RequestInit | undefined,
     ];
     expect(url).toBe("/api/contacts/uid123.vcf");
     expect(init?.method).toBe("DELETE");
+    expect(new Headers(init?.headers).get("If-Match")).toBe('"abc"');
   });
 
   it("DELETEs the photo", async () => {

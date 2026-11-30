@@ -86,10 +86,17 @@ public static class BirthdayCalendar
     public static IEnumerable<DateOnly> OccurrencesInRange(CalendarEvent e, DateOnly from, DateOnly to)
     {
         var firstYear = e.Date.Year ?? DateValue.ReferenceYear;
+        var (month, day) = (e.Date.Month, e.Date.Day);
+        // A leap year contains every valid month/day pair.
+        if (from > to || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(2000, month))
+            yield break;
+
+        var leapDay = month == 2 && day == 29;
         for (var year = Math.Max(from.Year, firstYear); year <= to.Year; year++)
         {
-            if (!DateOnly.TryParse($"{year:0000}-{e.Date.Month:00}-{e.Date.Day:00}", out var occurrence))
-                continue; // Feb 29 in a non-leap year
+            if (leapDay && !DateTime.IsLeapYear(year))
+                continue;
+            var occurrence = new DateOnly(year, month, day);
             if (occurrence >= from && occurrence <= to)
                 yield return occurrence;
         }

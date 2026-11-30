@@ -1,4 +1,4 @@
-# --- фронтенд: React + MUI ---
+# --- frontend: React + MUI ---
 FROM node:22-alpine AS frontend
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
@@ -6,7 +6,7 @@ RUN npm ci --no-fund --no-audit
 COPY web/ ./
 RUN npm run build
 
-# --- бэкенд: .NET 10 ---
+# --- backend: .NET 10 ---
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
 WORKDIR /src
 COPY src/ContactDav.Server ./src/ContactDav.Server

@@ -105,7 +105,6 @@ export default function TokensPage() {
       setTokens((prev) => (prev ? prev.filter((t) => t.id !== id) : prev));
       setError(null);
     } catch (e: unknown) {
-      // E.g. 409 when deleting the last remaining token.
       setError(e instanceof Error ? e.message : t("tokens.deleteError"));
     }
   }

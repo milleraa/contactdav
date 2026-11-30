@@ -274,12 +274,12 @@ public static class DavDispatcher
             card.AddText("UID", null, $"{Guid.NewGuid():N}@contactdav");
         // phone-created cards have no event keys — adopt them from the previous
         // version (by label) or assign fresh, so derived calendar UIDs stay stable
-        if (store.Get(id) is { } previous)
-            ContactDates.AdoptEventKeys(card, previous.VCard);
+        var existing = store.Get(id);
+        if (existing is not null)
+            ContactDates.AdoptEventKeys(card, existing.VCard);
         ContactDates.AssignMissingEventKeys(card);
 
         var text = card.Serialize();
-        var existing = store.Get(id);
         var ifMatch = ctx.Request.Headers.IfMatch.ToString();
 
         if (ifMatch.Length > 0)
@@ -365,9 +365,13 @@ public static class DavDispatcher
             case "calendar-multiget":
             {
                 var ms = new Multistatus();
+                var byPath = events.ToLookup(e => $"/dav/events/{e.Event.FileName}", StringComparer.Ordinal);
                 foreach (var href in HrefsOf(root))
                 {
-                    var e = events.FirstOrDefault(d => $"/dav/events/{d.Event.FileName}" == href);
+                    var path = Uri.TryCreate(href, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+                        ? uri.AbsolutePath : href;
+                    var e = path.StartsWith('/')
+                        ? byPath[PathString.FromUriComponent(path).Value!].FirstOrDefault() : null;
                     if (e is null)
                         ms.AddMissing(href);
                     else

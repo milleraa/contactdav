@@ -55,6 +55,8 @@ export interface CreateContact {
   phones: PhoneEntry[];
   emails: EmailEntry[];
   dates: ContactDateInput[];
+  /** Omit to leave the photo intact; use an empty string to remove it. */
+  photo?: string;
 }
 
 /**
@@ -155,20 +157,18 @@ export function createContact(body: CreateContact): Promise<ContactSummary> {
   });
 }
 
-export function updateContact(id: string, body: UpdateContact): Promise<ContactSummary> {
+export function updateContact(id: string, body: UpdateContact, etag: string): Promise<ContactSummary> {
   return requestJson<ContactSummary>(`/api/contacts/${encodeURIComponent(id)}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "If-Match": etag },
     body: JSON.stringify(body),
   });
 }
 
-export function deleteContact(id: string): Promise<void> {
-  return fetch(`/api/contacts/${encodeURIComponent(id)}`, { method: "DELETE" }).then((response) => {
-    if (!response.ok) {
-      noteUnauthorized(response.status);
-      throw new ApiError(response.status, `HTTP ${response.status}: ${response.statusText}`);
-    }
+export function deleteContact(id: string, etag: string): Promise<void> {
+  return requestOk(`/api/contacts/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { "If-Match": etag },
   });
 }
 
@@ -193,8 +193,7 @@ export function deleteToken(id: string): Promise<void> {
   return fetch(`/api/tokens/${encodeURIComponent(id)}`, { method: "DELETE" }).then(async (response) => {
     if (response.ok) return;
     noteUnauthorized(response.status);
-    // Business-rule errors (e.g. 409 when deleting the last token) come as
-    // JSON { error: "..." } — surface that text instead of the status line.
+    // Surface JSON error text instead of the status line when available.
     let detail = response.statusText;
     try {
       const body = (await response.json()) as { error?: unknown };

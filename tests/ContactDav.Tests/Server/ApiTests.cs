@@ -150,6 +150,36 @@ public class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task StaleContactVersion_CannotSaveOrDeleteContactOrPhoto()
+    {
+        var client = fixture.CreateClient();
+        var created = await CreateContactAsync(client, Payload());
+        var path = $"/api/contacts/{created.Id}";
+        var photo = "data:image/png;base64,iVBORw0KGgo=";
+
+        using var update = await client.PutAsJsonAsync(path, new { displayName = "Newer name" });
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+
+        foreach (var (method, target, content) in new (HttpMethod, string, HttpContent?)[]
+        {
+            (HttpMethod.Put, path, JsonContent.Create(new { displayName = "Stale name" })),
+            (HttpMethod.Delete, path, null),
+            (HttpMethod.Put, path + "/photo", JsonContent.Create(new { photo })),
+            (HttpMethod.Delete, path + "/photo", null),
+        })
+        {
+            using var request = new HttpRequestMessage(method, target) { Content = content };
+            request.Headers.IfMatch.ParseAdd(created.ETag);
+            using var response = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.PreconditionFailed, response.StatusCode);
+        }
+
+        var current = await client.GetFromJsonAsync<ContactSummaryDto>(path, Json);
+        Assert.Equal("Newer name", current!.DisplayName);
+        Assert.False(current.HasPhoto);
+    }
+
+    [Fact]
     public async Task Photo_PutGetDeleteLifecycle()
     {
         var client = fixture.CreateClient();
@@ -177,6 +207,22 @@ public class ApiTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/contacts/{created.Id}/photo")).StatusCode);
         var summary2 = await client.GetFromJsonAsync<ContactSummaryDto>($"/api/contacts/{created.Id}", Json);
         Assert.False(summary2!.HasPhoto);
+    }
+
+    [Fact]
+    public async Task Photo_RejectsSvgOnUploadAndWhenReadingDavContacts()
+    {
+        var client = fixture.CreateClient();
+        const string photo = "data:image/svg+xml;base64,PHN2Zy8+";
+        var created = await CreateContactAsync(client, Payload());
+        using var upload = await client.PutAsJsonAsync($"/api/contacts/{created.Id}/photo", new { photo });
+        Assert.Equal(HttpStatusCode.BadRequest, upload.StatusCode);
+
+        using var put = await client.PutAsync("/dav/contacts/dav-photo.vcf",
+            new StringContent($"BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Photo\r\nPHOTO:{photo}\r\nEND:VCARD\r\n"));
+        Assert.Equal(HttpStatusCode.Created, put.StatusCode);
+        using var get = await client.GetAsync("/api/contacts/dav-photo.vcf/photo");
+        Assert.Equal(HttpStatusCode.NotFound, get.StatusCode);
     }
 
     [Fact]

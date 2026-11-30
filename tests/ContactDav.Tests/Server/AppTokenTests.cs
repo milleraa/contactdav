@@ -75,7 +75,9 @@ public class AppTokenTests : IDisposable
         // data access works
         Assert.Equal(HttpStatusCode.OK, (await authed.GetAsync("/api/contacts")).StatusCode);
 
-        // but minting/revoking with a token is forbidden — a leaked token must not escalate
+        Assert.Equal(HttpStatusCode.Forbidden, (await authed.GetAsync("/api/tokens")).StatusCode);
+
+        // A leaked token must not be able to mint or revoke tokens.
         var create = await authed.PostAsJsonAsync("/api/tokens", new { name = "minted" });
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
 

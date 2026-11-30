@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ContactDav.Server.Api;
 
 public sealed record PhoneDto(string? Label, string Value);
@@ -12,7 +14,7 @@ public sealed record ContactDateDto(string Kind, string? Label, DatePartDto Date
 public sealed record ContactSummaryDto(
     string Id,
     string? Uid,
-    string ETag,
+    [property: JsonPropertyName("etag")] string ETag,
     string DisplayName,
     string? GivenName,
     string? FamilyName,
@@ -29,7 +31,8 @@ public sealed record ContactUpsertDto(
     string? Organization,
     PhoneDto[]? Phones,
     EmailDto[]? Emails,
-    ContactDateDto[]? Dates);
+    ContactDateDto[]? Dates,
+    string? Photo = null);
 
 public sealed record ContactEventDto(
     DateOnly Date,
