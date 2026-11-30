@@ -11,6 +11,13 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    pool: "forks",
+    poolOptions: {
+      forks: {
+        // Let jsdom provide localStorage instead of Node's file-backed global.
+        execArgv: ["--no-experimental-webstorage"],
+      },
+    },
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
   },

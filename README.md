@@ -116,7 +116,7 @@ Discovery is served directly from `/.well-known/carddav|caldav` (a `PROPFIND` th
 
 ## Development
 
-Prerequisites: .NET 10 SDK, Node 22+.
+Prerequisites: .NET 10 SDK, Node.js 26 LTS.
 
 ```bash
 # frontend (React + MUI + vitest)
